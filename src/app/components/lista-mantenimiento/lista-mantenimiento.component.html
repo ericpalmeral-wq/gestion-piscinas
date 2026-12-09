@@ -1,0 +1,178 @@
+@if (error()) {
+  <div class="notice notice-bad" role="alert">
+    <app-icon name="aviso" [size]="18" />
+    <span>{{ error() }}</span>
+    <button type="button" class="btn btn-sm" (click)="cargar()">Reintentar</button>
+  </div>
+}
+
+@if (cargando()) {
+  <div class="skeleton skeleton-block" style="height: 280px"></div>
+} @else if (vista() === 'plantillas') {
+  <!-- ================= PLANTILLAS ================= -->
+  @if (plantillas().length === 0) {
+    <div class="card">
+      <app-empty-state icono="plantilla" titulo="Crea tu primera plantilla"
+        texto="Escribe una vez la introducción, los servicios incluidos y las condiciones. Después, cada presupuesto solo necesita el cliente y la cuota.">
+        <div class="cluster lm-empty-acc">
+          <a class="btn btn-primary" [routerLink]="['/presupuestos', 'plantillas', 'nueva']" [queryParams]="{ ejemplo: 1 }">
+            <app-icon name="plantilla" [size]="18" /> Empezar con un ejemplo
+          </a>
+          <a class="btn" [routerLink]="['/presupuestos', 'plantillas', 'nueva']">En blanco</a>
+        </div>
+      </app-empty-state>
+    </div>
+  } @else {
+    <ul class="lm-plantillas">
+      @for (pl of plantillas(); track pl.id) {
+        <li class="card lm-plantilla">
+          <div class="card-body stack-sm">
+            <div class="lm-pl-head">
+              <a class="lm-title" [routerLink]="['/presupuestos', 'plantillas', pl.id]">{{ pl.nombre }}</a>
+              @if (pl.predeterminada) {
+                <span class="badge badge-brand">Por defecto</span>
+              }
+            </div>
+            <p class="muted lm-pl-meta tnum">
+              {{ pl.servicios.length }} {{ pl.servicios.length === 1 ? 'servicio' : 'servicios' }} ·
+              usada en {{ usosDe(pl.id) }} {{ usosDe(pl.id) === 1 ? 'presupuesto' : 'presupuestos' }}
+            </p>
+            @if (pl.introduccion) {
+              <p class="lm-pl-intro">{{ pl.introduccion }}</p>
+            }
+          </div>
+          <div class="card-footer lm-pl-foot">
+            <button type="button" class="btn btn-sm btn-primary" (click)="nuevo(pl.id)">
+              <app-icon name="presupuesto" [size]="16" /> Usar
+            </button>
+            <a class="btn btn-sm btn-ghost" [routerLink]="['/presupuestos', 'plantillas', pl.id]">
+              <app-icon name="editar" [size]="16" /> Editar
+            </a>
+            <span class="lm-spacer"></span>
+            @if (!pl.predeterminada) {
+              <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="predeterminar(pl)"
+                [attr.aria-label]="'Usar «' + pl.nombre + '» por defecto'" title="Usar por defecto">
+                <app-icon name="estrella" [size]="16" />
+              </button>
+            }
+            <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="duplicarPlantilla(pl)"
+              [attr.aria-label]="'Duplicar «' + pl.nombre + '»'" title="Duplicar">
+              <app-icon name="copiar" [size]="16" />
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminarPlantilla(pl)"
+              [attr.aria-label]="'Eliminar «' + pl.nombre + '»'" title="Eliminar">
+              <app-icon name="borrar" [size]="16" />
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+} @else {
+  <!-- ================= PRESUPUESTOS ================= -->
+  @if (presupuestos().length) {
+    <div class="lm-resumen">
+      <div class="lm-cifra">
+        <span class="lm-cifra-label"><i class="dot"></i> Cuotas aceptadas</span>
+        <strong class="tnum">{{ formatearEuros(cuotaAceptada()) }}<small>/mes</small></strong>
+        <span class="muted tnum">{{ formatearEuros(cuotaAceptada() * 12) }} al año, sin IVA</span>
+      </div>
+      <div class="lm-cifra">
+        <span class="lm-cifra-label"><i class="dot brand"></i> Enviados sin respuesta</span>
+        <strong class="tnum">{{ conteo()['enviado'] }}</strong>
+        <span class="muted tnum">{{ conteo()['borrador'] }} en borrador</span>
+      </div>
+    </div>
+  }
+
+  <div class="filters">
+    <label class="input-group search">
+      <app-icon name="buscar" [size]="18" />
+      <span class="sr-only">Buscar presupuestos de mantenimiento</span>
+      <input type="search" class="input" placeholder="Buscar por número, cliente o piscina"
+        [value]="busqueda()" (input)="busqueda.set($any($event.target).value)" />
+    </label>
+    <div class="chips" role="group" aria-label="Filtrar por estado">
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'todos'" (click)="filtro.set('todos')">
+        Todos <span class="count">{{ conteo()['todos'] }}</span>
+      </button>
+      @for (e of ESTADOS; track e.valor) {
+        <button type="button" class="chip" [attr.aria-pressed]="filtro() === e.valor" (click)="filtro.set(e.valor)">
+          {{ e.etiqueta }} <span class="count">{{ conteo()[e.valor] }}</span>
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (filtrados().length === 0) {
+    <div class="card">
+      @if (presupuestos().length === 0) {
+        <app-empty-state icono="presupuesto" titulo="Aún no hay presupuestos de mantenimiento"
+          [texto]="plantillas().length
+            ? 'Elige una plantilla, el cliente y la cuota mensual. El PDF sale con todos los textos.'
+            : 'Primero crea una plantilla con tus textos; luego cada presupuesto es cambiar cliente y precio.'">
+          @if (plantillas().length) {
+            <button type="button" class="btn btn-primary" (click)="nuevo()">
+              <app-icon name="mas" [size]="18" /> Nuevo presupuesto
+            </button>
+          } @else {
+            <a class="btn btn-primary" [routerLink]="['/presupuestos', 'plantillas', 'nueva']" [queryParams]="{ ejemplo: 1 }">
+              <app-icon name="plantilla" [size]="18" /> Crear plantilla
+            </a>
+          }
+        </app-empty-state>
+      } @else {
+        <app-empty-state icono="buscar" titulo="Ningún presupuesto coincide" texto="Prueba con otro texto o cambia el filtro." />
+      }
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table class="table table-cards">
+        <thead>
+          <tr>
+            <th scope="col">Cliente</th>
+            <th scope="col">Número</th>
+            <th scope="col" class="cell-num">Cuota</th>
+            <th scope="col">Estado</th>
+            <th scope="col" class="cell-hide-mobile">Fecha</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of filtrados(); track p.id) {
+            <tr>
+              <td class="cell-primary" data-label="Cliente">
+                <a class="lm-title" [routerLink]="['/presupuestos', 'mantenimiento', p.id]">{{ p.cliente.nombre || 'Sin nombre' }}</a>
+                @if (p.piscinaNombre) { <span class="lm-sub">{{ p.piscinaNombre }}</span> }
+              </td>
+              <td class="tnum" data-label="Número">{{ p.numero }}</td>
+              <td class="cell-num tnum" data-label="Cuota">
+                <span class="lm-cuota">{{ formatearEuros(p.cuotaMensual) }}<small>/mes</small></span>
+                <span class="lm-sub">{{ formatearEuros(mensualConIva(p)) }} con IVA</span>
+              </td>
+              <td data-label="Estado">
+                <span class="badge" [class]="infoEstado(p.estado).badge">{{ infoEstado(p.estado).etiqueta }}</span>
+              </td>
+              <td class="tnum cell-hide-mobile" data-label="Fecha">{{ formatearFecha(p.fecha) }}</td>
+              <td class="cell-actions">
+                <div class="cluster">
+                  <button type="button" class="btn btn-sm btn-ghost" (click)="descargar(p)" [disabled]="ocupado() === p.id">
+                    <app-icon name="descargar" [size]="16" /> PDF
+                  </button>
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="duplicar(p)" [disabled]="ocupado() === p.id"
+                    [attr.aria-label]="'Duplicar ' + p.numero" title="Duplicar para otro cliente">
+                    <app-icon name="copiar" [size]="16" />
+                  </button>
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(p)"
+                    [attr.aria-label]="'Eliminar ' + p.numero">
+                    <app-icon name="borrar" [size]="16" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

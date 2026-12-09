@@ -1,150 +1,153 @@
-<div class="presupuesto-detalle-container">
-  <button class="btn-volver" (click)="volver()">← Volver</button>
+<div class="page">
+  <app-page-header
+    [titulo]="esNuevo() ? 'Nuevo presupuesto' : (presupuesto()?.descripcion || 'Presupuesto')"
+    [subtitulo]="piscinaSeleccionada()?.nombre ?? ''"
+    volver="/presupuestos"
+    volverTexto="Presupuestos" />
 
-  <div *ngIf="cargando" class="loading">
-    <p>Cargando presupuesto...</p>
-  </div>
-
-  <div *ngIf="error" class="error-message">
-    {{ error }}
-  </div>
-
-  <div *ngIf="!cargando && presupuesto" class="presupuesto-form">
-    <h1>{{ esNuevo ? 'Nuevo Presupuesto' : 'Editar Presupuesto' }}</h1>
-
-    <div class="form-group">
-      <label for="piscina">Piscina:</label>
-      <select 
-        id="piscina"
-        [(ngModel)]="presupuesto.piscinaId"
-        [disabled]="!esNuevo"
-        class="form-control">
-        <option value="">Seleccionar piscina</option>
-        <option *ngFor="let piscina of piscinas" [value]="piscina.id">
-          {{ piscina.nombre }}
-        </option>
-      </select>
+  @if (cargando()) {
+    <div class="skeleton skeleton-block" style="height: 360px"></div>
+  } @else if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
     </div>
+  } @else if (presupuesto(); as p) {
+    <form class="pp-layout" (ngSubmit)="guardar()" novalidate>
+      <div class="pp-main">
+        <section class="card" aria-labelledby="pp-datos">
+          <div class="card-header"><h2 id="pp-datos">Datos</h2></div>
+          <div class="card-body stack">
+            <div class="form-grid">
+              <div class="field">
+                <label class="label" for="pp-piscina">Piscina</label>
+                <select id="pp-piscina" class="select" name="piscinaId" [(ngModel)]="p.piscinaId" (ngModelChange)="tocar()"
+                  [attr.aria-invalid]="intentoGuardar() && !p.piscinaId">
+                  <option value="">Elige una piscina</option>
+                  @for (pis of piscinas(); track pis.id) {
+                    <option [value]="pis.id">{{ pis.nombre }}</option>
+                  }
+                </select>
+                @if (intentoGuardar() && !p.piscinaId) {
+                  <p class="field-error">Elige la piscina del presupuesto.</p>
+                }
+              </div>
+              <div class="field">
+                <label class="label" for="pp-fecha">Fecha</label>
+                <input id="pp-fecha" class="input" type="date" name="fecha" [(ngModel)]="fecha" />
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="pp-desc">Concepto</label>
+              <textarea id="pp-desc" class="textarea" name="descripcion" rows="2" [(ngModel)]="p.descripcion"
+                placeholder="Ej.: Sustitución de la bomba de filtración"
+                [attr.aria-invalid]="intentoGuardar() && !p.descripcion.trim()"></textarea>
+              @if (intentoGuardar() && !p.descripcion.trim()) {
+                <p class="field-error">Escribe el concepto del presupuesto.</p>
+              }
+            </div>
+            <div class="field">
+              <span class="label" id="pp-estado-lbl">Estado</span>
+              <div class="segmented" role="group" aria-labelledby="pp-estado-lbl">
+                <button type="button" [attr.aria-pressed]="p.estado === 'pendiente'" (click)="setEstado('pendiente')">Pendiente</button>
+                <button type="button" class="seg-ok" [attr.aria-pressed]="p.estado === 'aceptado'" (click)="setEstado('aceptado')">Aceptado</button>
+              </div>
+            </div>
+          </div>
+        </section>
 
-    <div class="form-group">
-      <label for="descripcion">Descripción:</label>
-      <textarea
-        id="descripcion"
-        rows="4"
-        [(ngModel)]="presupuesto.descripcion"
-        placeholder="Descripción del presupuesto"
-        class="form-control"></textarea>
-    </div>
+        <section class="card" aria-labelledby="pp-lineas">
+          <div class="card-header"><h2 id="pp-lineas">Líneas</h2></div>
 
-    <div class="form-group">
-      <label for="estado">Estado:</label>
-      <select 
-        id="estado"
-        [(ngModel)]="presupuesto.estado"
-        class="form-control">
-        <option value="pendiente">Pendiente</option>
-        <option value="aceptado">Aceptado</option>
-      </select>
-    </div>
+          <div class="pp-lineas" role="list">
+            <div class="pp-linea pp-linea-head" aria-hidden="true">
+              <span>Concepto</span><span>Cant.</span><span>Precio</span><span>Importe</span><span></span>
+            </div>
+            @for (l of p.lineas; track $index; let i = $index) {
+              <div class="pp-linea" role="listitem">
+                <div class="pp-c-desc">
+                  <label class="sr-only" [for]="'pl-desc-' + i">Concepto de la línea {{ i + 1 }}</label>
+                  <input class="input" [id]="'pl-desc-' + i" [name]="'pl-desc-' + i" [(ngModel)]="l.descripcion"
+                    placeholder="Mano de obra, material…" autocomplete="off" />
+                </div>
+                <div class="pp-c-cant">
+                  <label class="pp-mini" [for]="'pl-cant-' + i">Cant.</label>
+                  <input class="input tnum" type="number" inputmode="decimal" min="0" step="any"
+                    [id]="'pl-cant-' + i" [name]="'pl-cant-' + i" [(ngModel)]="l.cantidad" (ngModelChange)="tocar()" />
+                </div>
+                <div class="pp-c-precio">
+                  <label class="pp-mini" [for]="'pl-precio-' + i">Precio</label>
+                  <div class="input-group">
+                    <input class="input tnum" type="number" inputmode="decimal" min="0" step="0.01"
+                      [id]="'pl-precio-' + i" [name]="'pl-precio-' + i" [(ngModel)]="l.precioUnitario" (ngModelChange)="tocar()" />
+                    <span class="input-suffix">€</span>
+                  </div>
+                </div>
+                <div class="pp-c-importe tnum">
+                  <span class="pp-mini">Importe</span>
+                  {{ formatearEuros(importe(l)) }}
+                </div>
+                <div class="pp-c-acc">
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="duplicarLinea(i)"
+                    [attr.aria-label]="'Duplicar línea ' + (i + 1)">
+                    <app-icon name="copiar" [size]="16" />
+                  </button>
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminarLinea(i)"
+                    [attr.aria-label]="'Quitar línea ' + (i + 1)">
+                    <app-icon name="cerrar" [size]="16" />
+                  </button>
+                </div>
+              </div>
+            } @empty {
+              <p class="muted pp-vacio">Sin líneas. Añade la primera para calcular el total.</p>
+            }
+          </div>
 
-    <div class="form-group">
-      <label for="fecha">Fecha de Creación:</label>
-      <input 
-        id="fecha"
-        type="date"
-        [(ngModel)]="presupuesto.fechaCreacion"
-        class="form-control">
-    </div>
+          <div class="card-footer">
+            <button type="button" class="btn btn-sm" (click)="agregarLinea()">
+              <app-icon name="mas" [size]="16" /> Añadir línea
+            </button>
+          </div>
+        </section>
+      </div>
 
-    <div class="lineas-section">
-      <div class="lineas-header">
-        <h2>Líneas del Presupuesto</h2>
-        <button class="btn-agregar-linea" (click)="agregarLinea()">
-          + Agregar Línea
+      <aside class="pp-side">
+        <section class="card pp-totales" aria-labelledby="pp-tot">
+          <div class="card-header"><h2 id="pp-tot">Total</h2></div>
+          <div class="card-body">
+            <dl class="pp-dl tnum">
+              <div><dt>Base imponible</dt><dd>{{ formatearEuros(totales().base) }}</dd></div>
+              <div>
+                <dt>
+                  <label for="pp-iva">IVA</label>
+                  <span class="input-group pp-iva">
+                    <input id="pp-iva" class="input tnum" type="number" min="0" max="100" step="1" name="iva"
+                      [ngModel]="p.iva ?? ivaGlobal()" (ngModelChange)="setIva($event)" />
+                    <span class="input-suffix">%</span>
+                  </span>
+                </dt>
+                <dd>{{ formatearEuros(totales().iva) }}</dd>
+              </div>
+              <div class="pp-total"><dt>Total</dt><dd>{{ formatearEuros(totales().total) }}</dd></div>
+            </dl>
+          </div>
+        </section>
+      </aside>
+
+      <div class="action-bar pp-actions">
+        <span class="pp-bar-total tnum" aria-hidden="true">{{ formatearEuros(totales().total) }}</span>
+        @if (!esNuevo()) {
+          <button type="button" class="btn btn-ghost btn-icon pp-borrar" (click)="eliminar()" aria-label="Eliminar presupuesto">
+            <app-icon name="borrar" [size]="18" />
+          </button>
+        }
+        <button type="button" class="btn" (click)="descargar()" [disabled]="generando()">
+          <app-icon name="descargar" [size]="18" /> {{ generando() ? 'Generando…' : 'PDF' }}
+        </button>
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+          <app-icon name="guardar" [size]="18" /> {{ guardando() ? 'Guardando…' : (esNuevo() ? 'Crear' : 'Guardar') }}
         </button>
       </div>
-
-      <div *ngIf="presupuesto.lineas.length === 0" class="empty-lineas">
-        <p>No hay líneas agregadas. Haz clic en "Agregar Línea" para comenzar.</p>
-      </div>
-
-      <div *ngIf="presupuesto.lineas.length > 0" class="lineas-container">
-        <div class="lineas-table-responsive">
-          <table class="lineas-table">
-            <thead>
-              <tr>
-                <th>Descripción</th>
-                <th>Cantidad</th>
-                <th>Precio Unitario</th>
-                <th>Total</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let linea of presupuesto.lineas; let i = index" class="linea-row">
-                <td data-label="Descripción">
-                  <textarea
-                    [(ngModel)]="linea.descripcion"
-                    placeholder="Descripción"
-                    rows="2"
-                    class="form-control-inline"></textarea>
-                </td>
-                <td data-label="Cantidad">
-                  <input 
-                    type="number"
-                    [(ngModel)]="linea.cantidad"
-                    (change)="calcularTotal(linea)"
-                    min="1"
-                    class="form-control-inline">
-                </td>
-                <td data-label="Precio Unitario">
-                  <input 
-                    type="number"
-                    [(ngModel)]="linea.precioUnitario"
-                    (change)="calcularTotal(linea)"
-                    step="0.01"
-                    min="0"
-                    class="form-control-inline">
-                </td>
-                <td data-label="Total" class="total-campo">{{ linea.total | number: '1.2-2' }}</td>
-                <td data-label="" class="acciones-linea">
-                  <button 
-                    class="btn-eliminar-linea"
-                    (click)="eliminarLinea(i)"
-                    title="Eliminar línea">
-                    🗑️
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="total-presupuesto">
-          <div class="total-fila">
-            <span>Subtotal:</span>
-            <span class="monto-subtotal">{{ getSubtotal() | number: '1.2-2' }} €</span>
-          </div>
-          <div class="total-fila">
-            <span>IVA ({{ iva }}%):</span>
-            <span class="monto-iva">{{ getIvaImporte() | number: '1.2-2' }} €</span>
-          </div>
-          <div class="total-fila total-final">
-            <strong>Total:</strong>
-            <span class="monto">{{ getTotalConIva() | number: '1.2-2' }} €</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="form-actions">
-      <button 
-        class="btn-guardar"
-        (click)="guardarPresupuesto()"
-        [disabled]="guardando">
-        {{ guardando ? 'Guardando...' : 'Guardar' }}
-      </button>
-      <button class="btn-cancelar" (click)="volver()">Cancelar</button>
-    </div>
-  </div>
+    </form>
+  }
 </div>

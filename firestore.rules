@@ -37,6 +37,20 @@ rules_version = '2';
 //   - servicios: lista ≤60 de string (opcional)
 //   - predeterminada: bool (opcional)
 //   - fechaCreacion, fechaActualizacion: string (opcional)
+//
+// Colección: presupuestos-mantenimiento/{presupuestoId}
+//   - numero: string 'PM-AAAA-NNN' (obligatorio, inmutable)
+//   - cliente: map { nombre, nif, direccion, telefono, email: string ≤300 } (obligatorio)
+//   - cuotaMensual: number 0..100000 (obligatorio)
+//   - iva: number 0..100 (obligatorio)
+//   - validezDias: number 1..365 (obligatorio)
+//   - estado: 'borrador'|'enviado'|'aceptado'|'rechazado' (obligatorio)
+//   - fecha: string 'YYYY-MM-DD' (obligatorio)
+//   - textos: map { introduccion, condiciones, formaPago, duracionContrato, notas, pie: string ≤5000;
+//                   servicios: lista ≤60 } (obligatorio)
+//   - plantillaId, plantillaNombre, piscinaId, piscinaNombre: string ≤200 (opcional)
+//   - frecuenciaVerano, frecuenciaInvierno: '1-semana'|'2-semana'|'2-mes'|'1-mes' (opcional)
+//   - fechaCreacion (inmutable), fechaActualizacion: string ISO (opcional)
 // ===============================================================
 
 service cloud.firestore {
@@ -118,6 +132,43 @@ service cloud.firestore {
         (!('servicios' in datos()) || (datos().servicios is list && datos().servicios.size() <= 60));
     }
 
+    function textoDeMapa(m, campo, max) {
+      return !(campo in m) || (m[campo] is string && m[campo].size() <= max);
+    }
+
+    function frecuenciaOpcional(campo) {
+      return !(campo in datos()) || datos()[campo] in ['1-semana', '2-semana', '2-mes', '1-mes'];
+    }
+
+    function esPresupuestoMantenimientoValido() {
+      let d = datos();
+      return d.keys().hasAll(['numero', 'cliente', 'cuotaMensual', 'iva', 'validezDias', 'estado', 'fecha', 'textos']) &&
+        d.keys().hasOnly(['numero', 'plantillaId', 'plantillaNombre', 'cliente', 'piscinaId', 'piscinaNombre',
+          'frecuenciaVerano', 'frecuenciaInvierno', 'cuotaMensual', 'iva', 'validezDias', 'textos', 'estado',
+          'fecha', 'fechaCreacion', 'fechaActualizacion']) &&
+        d.numero is string && d.numero.matches('^PM-\\d{4}-\\d{3,6}$') &&
+        d.cliente is map &&
+        d.cliente.keys().hasOnly(['nombre', 'nif', 'direccion', 'telefono', 'email']) &&
+        textoDeMapa(d.cliente, 'nombre', 300) && textoDeMapa(d.cliente, 'nif', 300) &&
+        textoDeMapa(d.cliente, 'direccion', 300) && textoDeMapa(d.cliente, 'telefono', 300) &&
+        textoDeMapa(d.cliente, 'email', 300) &&
+        d.cuotaMensual is number && d.cuotaMensual >= 0 && d.cuotaMensual <= 100000 &&
+        d.iva is number && d.iva >= 0 && d.iva <= 100 &&
+        d.validezDias is number && d.validezDias >= 1 && d.validezDias <= 365 &&
+        d.estado in ['borrador', 'enviado', 'aceptado', 'rechazado'] &&
+        d.fecha is string && d.fecha.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        d.textos is map &&
+        d.textos.keys().hasOnly(['introduccion', 'servicios', 'condiciones', 'formaPago', 'duracionContrato', 'notas', 'pie']) &&
+        textoDeMapa(d.textos, 'introduccion', 5000) && textoDeMapa(d.textos, 'condiciones', 5000) &&
+        textoDeMapa(d.textos, 'formaPago', 5000) && textoDeMapa(d.textos, 'duracionContrato', 5000) &&
+        textoDeMapa(d.textos, 'notas', 5000) && textoDeMapa(d.textos, 'pie', 5000) &&
+        (!('servicios' in d.textos) || (d.textos.servicios is list && d.textos.servicios.size() <= 60)) &&
+        textoOpcional('plantillaId', 200) && textoOpcional('plantillaNombre', 200) &&
+        textoOpcional('piscinaId', 200) && textoOpcional('piscinaNombre', 200) &&
+        frecuenciaOpcional('frecuenciaVerano') && frecuenciaOpcional('frecuenciaInvierno') &&
+        textoOpcional('fechaCreacion', 40) && textoOpcional('fechaActualizacion', 40);
+    }
+
     // ---------- Colecciones existentes (sin cambios) ----------
     match /usuarios/{userId} {
       allow read, write: if estaAutenticado();
@@ -164,8 +215,13 @@ service cloud.firestore {
       allow read, write: if estaAutenticado();
     }
 
+    // Presupuestos de mantenimiento con cuota mensual (número y fecha de creación inmutables)
     match /presupuestos-mantenimiento/{presupuestoId} {
-      allow read, write: if estaAutenticado();
+      allow read, delete: if estaAutenticado();
+      allow create: if estaAutenticado() && esPresupuestoMantenimientoValido();
+      allow update: if estaAutenticado() && esPresupuestoMantenimientoValido() &&
+        datos().numero == resource.data.numero &&
+        datos().get('fechaCreacion', null) == resource.data.get('fechaCreacion', null);
     }
 
     // Ajustes de la aplicación (configuracion/global): IVA, temporada, empresa

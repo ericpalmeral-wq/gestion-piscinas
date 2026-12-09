@@ -1,0 +1,120 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.lm-title {
+  display: block;
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.lm-title:hover {
+  color: var(--brand-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lm-sub {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+.lm-cuota {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+small {
+  font-size: 0.75em;
+  font-weight: var(--fw-regular, 400);
+  color: var(--ink-3);
+}
+
+.lm-resumen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+.lm-cifra {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.lm-cifra-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.lm-cifra strong {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-black);
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Plantillas ---------- */
+.lm-plantillas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--s-2);
+}
+.lm-plantilla {
+  display: flex;
+  flex-direction: column;
+}
+.lm-plantilla .card-body {
+  flex: 1;
+}
+.lm-pl-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-1);
+}
+.lm-pl-meta {
+  font-size: var(--fs-sm);
+}
+.lm-pl-intro {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+.lm-pl-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lm-spacer {
+  flex: 1;
+}
+.lm-empty-acc {
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .lm-resumen {
+    gap: var(--s-1);
+  }
+  .lm-cifra {
+    padding: var(--s-2);
+  }
+  .lm-cifra strong {
+    font-size: var(--fs-lg);
+  }
+  .lm-plantillas {
+    grid-template-columns: 1fr;
+  }
+}

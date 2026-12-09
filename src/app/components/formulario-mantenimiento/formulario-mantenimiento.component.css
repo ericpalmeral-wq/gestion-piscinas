@@ -1,0 +1,135 @@
+.fm-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  grid-template-areas:
+    'editor previa'
+    'bar bar';
+  gap: var(--s-3);
+  align-items: start;
+}
+.fm-editor {
+  grid-area: editor;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.fm-previa {
+  grid-area: previa;
+  position: sticky;
+  top: var(--s-3);
+  max-height: calc(100dvh - 2 * var(--s-3));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fm-previa-nota {
+  margin-bottom: 8px;
+}
+.fm-actions {
+  grid-area: bar;
+}
+.fm-borrar {
+  margin-right: auto;
+  color: var(--bad-text);
+}
+
+.fm-switch {
+  display: none;
+}
+
+.fm-vars-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+}
+.fm-var {
+  font-size: var(--fs-sm);
+}
+.fm-vars {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.fm-servicios {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fm-servicios ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  counter-reset: serv;
+}
+.fm-servicios li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  counter-increment: serv;
+}
+.fm-servicios li::before {
+  content: counter(serv);
+  flex: none;
+  width: 20px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  text-align: right;
+}
+.fm-servicios .input {
+  flex: 1;
+  min-width: 0;
+}
+.fm-servicios > .btn {
+  align-self: flex-start;
+}
+.fm-serv-acc {
+  display: flex;
+  flex: none;
+}
+.fm-arriba {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 1023px) {
+  .fm-switch {
+    display: inline-flex;
+    align-self: flex-start;
+  }
+  .fm-switch button {
+    min-width: 120px;
+  }
+  .fm-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'editor' 'previa' 'bar';
+  }
+  .fm-previa {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .is-oculto {
+    display: none;
+  }
+  .fm-vars {
+    top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .fm-serv-acc .btn:not(:last-child) {
+    display: none;
+  }
+  .fm-actions .btn {
+    flex: 0 1 auto;
+  }
+  .fm-actions .btn-primary {
+    flex: 1;
+  }
+}

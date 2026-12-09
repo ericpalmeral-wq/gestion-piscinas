@@ -1,0 +1,191 @@
+.pmd-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  grid-template-areas:
+    'editor previa'
+    'bar bar';
+  gap: var(--s-3);
+  align-items: start;
+}
+.pmd-editor {
+  grid-area: editor;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.pmd-previa {
+  grid-area: previa;
+  position: sticky;
+  top: var(--s-3);
+  max-height: calc(100dvh - 2 * var(--s-3));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pmd-previa-nota {
+  margin-bottom: 8px;
+}
+.pmd-actions {
+  grid-area: bar;
+}
+.pmd-borrar {
+  margin-right: auto;
+  color: var(--bad-text);
+}
+.pmd-switch {
+  display: none;
+}
+
+/* Número de paso: tesela pequeña */
+.pmd-paso {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  border-radius: 4px;
+  background: var(--brand);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  vertical-align: 2px;
+}
+
+.pmd-span {
+  grid-column: 1 / -1;
+}
+
+.pmd-precio {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.8fr 1fr;
+  gap: var(--s-2);
+}
+.pmd-cuota {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+}
+
+.pmd-totales {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.pmd-totales > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+.pmd-totales dt {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.pmd-totales dd {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+}
+.pmd-totales .is-main {
+  background: var(--brand-soft, var(--surface-2));
+}
+.pmd-totales .is-main dd {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-black);
+  color: var(--brand-strong);
+}
+
+.pmd-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  min-height: var(--tap);
+}
+.pmd-toggle h2 {
+  flex: 1;
+}
+.pmd-toggle-hint {
+  font-size: var(--fs-sm);
+}
+.pmd-toggle app-icon {
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.pmd-rot {
+  transform: rotate(180deg);
+}
+
+.pmd-servicios {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pmd-servicios > .btn {
+  align-self: flex-start;
+}
+.pmd-serv {
+  display: flex;
+  gap: 6px;
+}
+.pmd-serv .input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .pmd-switch {
+    display: inline-flex;
+    align-self: flex-start;
+  }
+  .pmd-switch button {
+    min-width: 120px;
+  }
+  .pmd-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'editor' 'previa' 'bar';
+  }
+  .pmd-previa {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .is-oculto {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .pmd-precio {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pmd-precio .field:first-child {
+    grid-column: 1 / -1;
+  }
+  .pmd-totales {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pmd-totales .is-main {
+    grid-column: 1 / -1;
+  }
+  .pmd-actions .btn {
+    flex: 0 1 auto;
+  }
+  .pmd-actions .btn-primary {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pmd-toggle app-icon {
+    transition: none;
+  }
+}

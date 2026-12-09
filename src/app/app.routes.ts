@@ -7,6 +7,8 @@ import { ListaUsuariosComponent } from './components/lista-usuarios/lista-usuari
 import { InformesComponent } from './components/informes/informes.component';
 import { PresupuestosComponent } from './components/presupuestos/presupuestos.component';
 import { PresupuestoDetalleComponent } from './components/presupuesto-detalle/presupuesto-detalle.component';
+import { PresupuestoMantenimientoDetalleComponent } from './components/presupuesto-mantenimiento-detalle/presupuesto-mantenimiento-detalle.component';
+import { FormularioMantenimientoComponent } from './components/formulario-mantenimiento/formulario-mantenimiento.component';
 import { InformeDetalleComponent } from './components/informe-detalle/informe-detalle.component';
 import { TareasComponent } from './components/tareas/tareas.component';
 import { TareaDetalleComponent } from './components/tarea-detalle/tarea-detalle.component';
@@ -72,6 +74,16 @@ export const routes: Routes = [
   {
     path: 'presupuestos',
     component: PresupuestosComponent,
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+  },
+  {
+    path: 'presupuestos/mantenimiento/:id',
+    component: PresupuestoMantenimientoDetalleComponent,
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+  },
+  {
+    path: 'presupuestos/plantillas/:id',
+    component: FormularioMantenimientoComponent,
     canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {

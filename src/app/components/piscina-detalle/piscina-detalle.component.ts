@@ -9,6 +9,7 @@ import { AJUSTES_POR_DEFECTO, AjustesService } from '../../services/ajustes.serv
 import { PresupuestosService } from '../../services/presupuestos.service';
 import { InformesService } from '../../services/informes.service';
 import { InformePdfService } from '../../services/informe-pdf.service';
+import { PresupuestoPdfService } from '../../services/presupuesto-pdf.service';
 import { TareasService } from '../../services/tareas.service';
 import { Piscina } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
@@ -72,6 +73,7 @@ export class PiscinaDetalleComponent implements OnInit {
   private presupuestosService = inject(PresupuestosService);
   private informesService = inject(InformesService);
   private informePdf = inject(InformePdfService);
+  private presupuestoPdf = inject(PresupuestoPdfService);
   private tareasService = inject(TareasService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
@@ -437,95 +439,16 @@ export class PiscinaDetalleComponent implements OnInit {
   }
 
   async generarPDFPresupuesto(presupuesto: Presupuesto): Promise<void> {
-    const doc = new jsPDF();
-    const ancho = doc.internal.pageSize.getWidth();
-    const marca: [number, number, number] = [14, 110, 120];
-    let y = 15;
-
+    const p = this.piscina();
     try {
-      const logo = await this.cargarImagenBase64('assets/images/logo-ejl.png');
-      doc.addImage(logo, 'PNG', (ancho - 80) / 2, 6, 80, 40);
+      await this.presupuestoPdf.descargarPresupuesto(
+        presupuesto,
+        p ? { nombre: p.nombre, ubicacion: p.ubicacion } : null,
+        this.ivaGlobal(),
+      );
     } catch {
-      /* sin logo */
+      this.toast.error('No se pudo generar el PDF');
     }
-
-    y = 56;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    doc.setTextColor(11, 31, 36);
-    doc.text('Presupuesto', 20, y);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.setTextColor(80, 96, 100);
-    doc.text(`${this.piscina()?.nombre ?? ''} · ${formatearFecha(presupuesto.fechaCreacion)}`, 20, y + 6);
-    y += 16;
-
-    doc.setFontSize(11);
-    doc.setTextColor(11, 31, 36);
-    const desc = doc.splitTextToSize(presupuesto.descripcion || '', 170);
-    doc.text(desc, 20, y);
-    y += desc.length * 5 + 8;
-
-    doc.setFillColor(...marca);
-    doc.rect(20, y - 5, 170, 8, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.text('Descripción', 24, y);
-    doc.text('Cant.', 120, y, { align: 'right' });
-    doc.text('Precio', 152, y, { align: 'right' });
-    doc.text('Total', 186, y, { align: 'right' });
-    y += 9;
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(11, 31, 36);
-    for (const l of presupuesto.lineas ?? []) {
-      const lineas = doc.splitTextToSize(String(l.descripcion ?? ''), 85);
-      if (y + lineas.length * 5 > 270) {
-        doc.addPage();
-        y = 20;
-      }
-      doc.text(lineas, 24, y);
-      doc.text(String(l.cantidad ?? ''), 120, y, { align: 'right' });
-      doc.text(formatearEuros(Number(l.precioUnitario) || 0), 152, y, { align: 'right' });
-      doc.text(formatearEuros(Number(l.total) || 0), 186, y, { align: 'right' });
-      y += lineas.length * 5 + 3;
-    }
-
-    y += 2;
-    doc.setDrawColor(...marca);
-    doc.line(110, y, 190, y);
-    y += 7;
-    const filas: [string, string][] = [
-      ['Base imponible', formatearEuros(this.baseImponible(presupuesto))],
-      [`IVA (${this.ivaDe(presupuesto)} %)`, formatearEuros(this.totalConIva(presupuesto) - this.baseImponible(presupuesto))],
-    ];
-    for (const [k, v] of filas) {
-      doc.text(k, 150, y, { align: 'right' });
-      doc.text(v, 186, y, { align: 'right' });
-      y += 6;
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text('Total', 150, y + 1, { align: 'right' });
-    doc.text(formatearEuros(this.totalConIva(presupuesto)), 186, y + 1, { align: 'right' });
-
-    doc.save(`presupuesto-${(presupuesto.descripcion || 'piscina').substring(0, 20)}.pdf`);
-  }
-
-  private cargarImagenBase64(url: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'Anonymous';
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        canvas.getContext('2d')?.drawImage(img, 0, 0);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = reject;
-      img.src = url;
-    });
   }
 
   // ---------- QR ----------

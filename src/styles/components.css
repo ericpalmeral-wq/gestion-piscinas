@@ -366,6 +366,10 @@
   background: var(--warn-soft);
   color: var(--warn-text);
 }
+.notice-info {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
 .notice-ok {
   background: var(--ok-soft);
   color: var(--ok-text);

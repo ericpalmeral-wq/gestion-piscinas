@@ -255,9 +255,14 @@
             <div class="section-head">
               <h2 class="section-title">Presupuestos</h2>
               @if (esAdmin()) {
-                <a class="btn btn-primary" [routerLink]="['/presupuestos', 'nuevo']" [queryParams]="{ piscinaId: p.id }">
-                  <app-icon name="mas" [size]="18" /> Nuevo presupuesto
-                </a>
+                <div class="cluster">
+                  <a class="btn" [routerLink]="['/presupuestos', 'mantenimiento', 'nuevo']" [queryParams]="{ piscinaId: p.id }">
+                    <app-icon name="calendario-reloj" [size]="18" /> De mantenimiento
+                  </a>
+                  <a class="btn btn-primary" [routerLink]="['/presupuestos', 'nuevo']" [queryParams]="{ piscinaId: p.id }">
+                    <app-icon name="mas" [size]="18" /> Nuevo presupuesto
+                  </a>
+                </div>
               }
             </div>
 

@@ -1,182 +1,240 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterModule, ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { PresupuestosService } from '../../services/presupuestos.service';
 import { PiscinasService } from '../../services/piscinas.service';
 import { AjustesService } from '../../services/ajustes.service';
+import { PresupuestoPdfService, totalesPresupuesto } from '../../services/presupuesto-pdf.service';
 import { Presupuesto } from '../../models/presupuesto';
 import { LineaPresupuesto } from '../../models/linea-presupuesto';
 import { Piscina } from '../../models/piscina';
+import { formatearEuros } from '../../utils/piscina-estado';
+import { aInputFecha, formatearFecha } from '../../utils/fechas';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { PageHeaderComponent } from '../../shared/ui/page-header.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { ConfirmService } from '../../shared/ui/confirm.service';
 
 @Component({
   selector: 'app-presupuesto-detalle',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [FormsModule, IconComponent, PageHeaderComponent],
   templateUrl: './presupuesto-detalle.component.html',
-  styleUrls: ['./presupuesto-detalle.component.css']
+  styleUrls: ['./presupuesto-detalle.component.css'],
 })
 export class PresupuestoDetalleComponent implements OnInit {
-  presupuesto: Presupuesto | null = null;
-  piscinas: Piscina[] = [];
-  cargando = true;
-  error: string | null = null;
-  esNuevo = false;
-  guardando = false;
-  iva = 21;
-
   private presupuestosService = inject(PresupuestosService);
   private piscinasService = inject(PiscinasService);
   private ajustesService = inject(AjustesService);
+  private presupuestoPdf = inject(PresupuestoPdfService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private cdr = inject(ChangeDetectorRef);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
+
+  readonly formatearEuros = formatearEuros;
+  readonly formatearFecha = formatearFecha;
+
+  presupuesto = signal<Presupuesto | null>(null);
+  piscinas = signal<Piscina[]>([]);
+  ivaGlobal = signal(21);
+  cargando = signal(true);
+  error = signal<string | null>(null);
+  esNuevo = signal(false);
+  guardando = signal(false);
+  generando = signal(false);
+  intentoGuardar = signal(false);
+  /** Fecha en formato del input (YYYY-MM-DD). */
+  fecha = '';
+  private cambios = signal(0);
+
+  totales = computed(() => {
+    this.cambios();
+    const p = this.presupuesto();
+    return p ? totalesPresupuesto(p, this.ivaGlobal()) : { base: 0, tipo: this.ivaGlobal(), iva: 0, total: 0 };
+  });
+
+  piscinaSeleccionada = computed(() => {
+    this.cambios();
+    const id = this.presupuesto()?.piscinaId;
+    return this.piscinas().find(p => p.id === id) ?? null;
+  });
 
   ngOnInit(): void {
-    this.ajustesService.obtenerAjustes().subscribe(a => { this.iva = a.iva; this.cdr.markForCheck(); });
-    this.cargarPiscinas();
+    this.piscinasService.obtenerPiscinas().subscribe({
+      next: p => this.piscinas.set(p.sort((a: Piscina, b: Piscina) => a.nombre.localeCompare(b.nombre, 'es'))),
+      error: () => this.toast.error('No se pudieron cargar las piscinas'),
+    });
+
     const id = this.route.snapshot.paramMap.get('id');
-    
     if (id === 'nuevo') {
-      this.esNuevo = true;
-      this.presupuesto = {
-        piscinaId: this.route.snapshot.queryParamMap.get('piscinaId') || '',
-        fechaCreacion: new Date().toISOString().split('T')[0],
+      this.esNuevo.set(true);
+      this.fecha = aInputFecha(new Date());
+      this.presupuesto.set({
+        piscinaId: this.route.snapshot.queryParamMap.get('piscinaId') ?? '',
+        fechaCreacion: new Date().toISOString(),
         descripcion: '',
-        lineas: [],
-        estado: 'pendiente'
-      };
-      this.cargando = false;
-      this.cdr.markForCheck();
+        lineas: [{ descripcion: '', cantidad: 1, precioUnitario: 0, total: 0 }],
+        estado: 'pendiente',
+      });
+      this.cargando.set(false);
+      // El IVA por defecto de Ajustes solo se aplica a presupuestos nuevos.
+      this.ajustesService.obtenerAjustes().subscribe(a => {
+        this.ivaGlobal.set(a.iva);
+        const p = this.presupuesto();
+        if (p && p.iva === undefined) this.presupuesto.set({ ...p, iva: a.iva });
+      });
     } else if (id) {
-      this.cargarPresupuesto(id);
+      this.ajustesService.obtenerAjustes().subscribe(a => this.ivaGlobal.set(a.iva));
+      this.presupuestosService.obtenerPresupuesto(id).subscribe({
+        next: p => {
+          if (p) {
+            this.fecha = aInputFecha(p.fechaCreacion);
+            this.presupuesto.set({ ...p, lineas: p.lineas.map(l => ({ ...l })) });
+          } else {
+            this.error.set('Este presupuesto no existe o se ha eliminado.');
+          }
+          this.cargando.set(false);
+        },
+        error: () => {
+          this.error.set('No se pudo cargar el presupuesto.');
+          this.cargando.set(false);
+        },
+      });
     }
   }
 
-  cargarPresupuesto(id: string): void {
-    this.presupuestosService.obtenerPresupuesto(id).subscribe({
-      next: (presupuesto) => {
-        if (presupuesto) {
-          this.presupuesto = presupuesto;
-          if (presupuesto.iva !== undefined) {
-            this.iva = presupuesto.iva;
-          }
-        } else {
-          this.error = 'Presupuesto no encontrado';
-        }
-        this.cargando = false;
-        this.cdr.markForCheck();
-      },
-      error: (err) => {
-        this.error = 'Error al cargar el presupuesto';
-        this.cargando = false;
-        this.cdr.markForCheck();
-      }
-    });
+  tocar(): void {
+    this.cambios.update(n => n + 1);
   }
 
-  cargarPiscinas(): void {
-    this.piscinasService.obtenerPiscinas().subscribe({
-      next: (piscinas) => {
-        this.piscinas = piscinas;
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        console.error('Error al cargar piscinas');
-      }
-    });
+  importe(l: LineaPresupuesto): number {
+    return (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0);
+  }
+
+  setEstado(estado: Presupuesto['estado']): void {
+    const p = this.presupuesto();
+    if (p) this.presupuesto.set({ ...p, estado });
+  }
+
+  setIva(valor: number | null): void {
+    const p = this.presupuesto();
+    if (!p) return;
+    const iva = valor === null || isNaN(Number(valor)) ? undefined : Math.min(100, Math.max(0, Number(valor)));
+    this.presupuesto.set({ ...p, iva });
   }
 
   agregarLinea(): void {
-    if (!this.presupuesto) return;
-    
-    const nuevaLinea: LineaPresupuesto = {
-      descripcion: '',
-      cantidad: 1,
-      precioUnitario: 0,
-      total: 0
+    const p = this.presupuesto();
+    if (!p) return;
+    p.lineas.push({ descripcion: '', cantidad: 1, precioUnitario: 0, total: 0 });
+    this.tocar();
+    setTimeout(() => document.getElementById(`pl-desc-${p.lineas.length - 1}`)?.focus());
+  }
+
+  duplicarLinea(i: number): void {
+    const p = this.presupuesto();
+    if (!p) return;
+    p.lineas.splice(i + 1, 0, { ...p.lineas[i] });
+    this.tocar();
+  }
+
+  eliminarLinea(i: number): void {
+    this.presupuesto()?.lineas.splice(i, 1);
+    this.tocar();
+  }
+
+  private datos(): Omit<Presupuesto, 'id'> | null {
+    const p = this.presupuesto();
+    if (!p) return null;
+    const { id: _id, ...resto } = p;
+    const fecha = this.fecha ? new Date(`${this.fecha}T12:00:00`).toISOString() : p.fechaCreacion;
+    return {
+      ...resto,
+      descripcion: resto.descripcion.trim(),
+      fechaCreacion: fecha,
+      iva: resto.iva ?? this.ivaGlobal(),
+      lineas: resto.lineas
+        .filter(l => l.descripcion.trim() || Number(l.precioUnitario))
+        .map(l => ({
+          descripcion: l.descripcion.trim(),
+          cantidad: Number(l.cantidad) || 0,
+          precioUnitario: Number(l.precioUnitario) || 0,
+          total: this.importe(l),
+        })),
     };
-    
-    this.presupuesto.lineas.push(nuevaLinea);
   }
 
-  eliminarLinea(index: number): void {
-    if (this.presupuesto) {
-      this.presupuesto.lineas.splice(index, 1);
-    }
-  }
-
-  calcularTotal(linea: LineaPresupuesto): void {
-    linea.total = linea.cantidad * linea.precioUnitario;
-  }
-
-  obtenerTotalPresupuesto(): number {
-    if (!this.presupuesto) return 0;
-    return this.presupuesto.lineas.reduce((sum, linea) => sum + linea.total, 0);
-  }
-
-  getSubtotal(): number {
-    return this.obtenerTotalPresupuesto();
-  }
-
-  getIvaImporte(): number {
-    return this.getSubtotal() * (this.iva / 100);
-  }
-
-  getTotalConIva(): number {
-    return this.getSubtotal() + this.getIvaImporte();
-  }
-
-  guardarPresupuesto(): void {
-    if (!this.presupuesto) return;
-    
-    if (!this.presupuesto.piscinaId) {
-      this.error = 'Debes seleccionar una piscina';
+  async guardar(): Promise<void> {
+    this.intentoGuardar.set(true);
+    const datos = this.datos();
+    if (!datos) return;
+    if (!datos.piscinaId) {
+      this.toast.error('Elige la piscina del presupuesto');
+      document.getElementById('pp-piscina')?.focus();
       return;
     }
-    
-    if (!this.presupuesto.descripcion.trim()) {
-      this.error = 'La descripción es requerida';
+    if (!datos.descripcion) {
+      this.toast.error('Escribe el concepto del presupuesto');
+      document.getElementById('pp-desc')?.focus();
       return;
     }
-
-    this.guardando = true;
-    this.error = null;
-
-    const presupuestoData = {
-      ...this.presupuesto,
-      iva: this.iva,
-      fechaCreacion: this.presupuesto.fechaCreacion || new Date().toISOString()
-    };
-
-    if (this.esNuevo) {
-      this.presupuestosService.agregarPresupuesto(presupuestoData).then(() => {
-        this.guardando = false;
-        this.cdr.markForCheck();
-        this.router.navigate(['/presupuestos']);
-      }).catch(err => {
-        this.error = 'Error al guardar el presupuesto';
-        this.guardando = false;
-        this.cdr.markForCheck();
-      });
-    } else if (this.presupuesto.id) {
-      this.presupuestosService.actualizarPresupuesto(this.presupuesto.id, presupuestoData).then(() => {
-        this.guardando = false;
-        this.cdr.markForCheck();
-        this.router.navigate(['/presupuestos']);
-      }).catch(err => {
-        this.error = 'Error al actualizar el presupuesto';
-        this.guardando = false;
-        this.cdr.markForCheck();
-      });
+    this.guardando.set(true);
+    try {
+      if (this.esNuevo()) {
+        const id = await this.presupuestosService.agregarPresupuesto(datos);
+        this.presupuesto.set({ ...datos, id });
+        this.esNuevo.set(false);
+        this.router.navigate(['/presupuestos', id], { replaceUrl: true });
+        this.toast.ok('Presupuesto creado');
+      } else {
+        const id = this.presupuesto()!.id!;
+        await this.presupuestosService.actualizarPresupuesto(id, datos);
+        this.presupuesto.set({ ...datos, id });
+        this.toast.ok('Presupuesto guardado');
+      }
+      this.tocar();
+    } catch {
+      this.toast.error('No se pudo guardar el presupuesto');
+    } finally {
+      this.guardando.set(false);
     }
   }
 
-  volver(): void {
-    this.router.navigate(['/presupuestos']);
+  async descargar(): Promise<void> {
+    const datos = this.datos();
+    if (!datos) return;
+    this.generando.set(true);
+    try {
+      const pis = this.piscinaSeleccionada();
+      await this.presupuestoPdf.descargarPresupuesto(
+        datos,
+        pis ? { nombre: pis.nombre, ubicacion: pis.ubicacion } : null,
+        this.ivaGlobal(),
+      );
+    } catch {
+      this.toast.error('No se pudo generar el PDF');
+    } finally {
+      this.generando.set(false);
+    }
   }
 
-  obtenerNombrePiscina(piscinaId: string): string {
-    return this.piscinas.find(p => p.id === piscinaId)?.nombre || 'Sin especificar';
+  async eliminar(): Promise<void> {
+    const id = this.presupuesto()?.id;
+    if (!id) return;
+    const ok = await this.confirm.confirmar({
+      titulo: '¿Eliminar este presupuesto?',
+      mensaje: 'Se borrará con todas sus líneas. No se puede deshacer.',
+      confirmar: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
+    try {
+      await this.presupuestosService.eliminarPresupuesto(id);
+      this.toast.ok('Presupuesto eliminado');
+      this.router.navigate(['/presupuestos']);
+    } catch {
+      this.toast.error('No se pudo eliminar el presupuesto');
+    }
   }
 }
