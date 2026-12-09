@@ -1,15 +1,12 @@
 @if (visible()) {
-  <div class="cookie-banner">
-    <div class="cookie-content">
-      <span class="cookie-icon">🍪</span>
-      <p>
-        Usamos cookies para mejorar tu experiencia. Al continuar navegando, aceptas nuestra
-        <a routerLink="/politica-cookies">política de cookies</a>.
-      </p>
-    </div>
+  <div class="cookie-banner" role="region" aria-label="Aviso de cookies">
+    <p>
+      Usamos cookies propias y de terceros para el inicio de sesión y para analizar el uso de la aplicación.
+      <a routerLink="/politica-cookies">Política de cookies</a>
+    </p>
     <div class="cookie-actions">
-      <button class="btn-aceptar" (click)="aceptar()">Aceptar</button>
-      <button class="btn-rechazar" (click)="rechazar()">Rechazar</button>
+      <button type="button" class="btn btn-sm btn-ghost" (click)="rechazar()">Rechazar</button>
+      <button type="button" class="btn btn-sm btn-primary" (click)="aceptar()">Aceptar</button>
     </div>
   </div>
 }

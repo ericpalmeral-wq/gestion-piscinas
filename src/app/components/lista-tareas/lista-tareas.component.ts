@@ -1,337 +1,293 @@
-import { Component, OnInit, inject, ChangeDetectorRef, NgZone } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { RouterModule, Router } from '@angular/router';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TareasService } from '../../services/tareas.service';
 import { PiscinasService } from '../../services/piscinas.service';
 import { Tarea } from '../../models/tarea';
 import { Piscina } from '../../models/piscina';
+import { compararFechas, diasDesde, formatearFecha, hoyISO } from '../../utils/fechas';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { ModalComponent } from '../../shared/ui/modal.component';
+import { PageHeaderComponent } from '../../shared/ui/page-header.component';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { ConfirmService } from '../../shared/ui/confirm.service';
+import { CLASE_ESTADO_TAREA, CLASE_PRIORIDAD, ETIQUETA_ESTADO_TAREA } from '../home/home.component';
+
+type FiltroEstado = 'activas' | 'pendiente' | 'en progreso' | 'completada';
+
+const SIGUIENTE_ESTADO: Record<string, Tarea['estado']> = {
+  pendiente: 'en progreso',
+  'en progreso': 'completada',
+  completada: 'pendiente',
+};
 
 @Component({
   selector: 'app-lista-tareas',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [RouterLink, FormsModule, IconComponent, ModalComponent, PageHeaderComponent, EmptyStateComponent],
   templateUrl: './lista-tareas.component.html',
-  styleUrls: ['./lista-tareas.component.css']
+  styleUrls: ['./lista-tareas.component.css'],
 })
 export class ListaTareasComponent implements OnInit {
-  tareas: Tarea[] = [];
-  piscinas: Piscina[] = [];
-  cargando = true;
-  error: string | null = null;
-  paginaActual: number = 0;
-  terminoBuscador: string = '';
-  readonly elementosPorPagina = 10;
-
-  // Modal
-  mostrarModal = false;
-  guardandoTarea = false;
-  errorModal = '';
-  enviado = false;
-  nuevaTarea: Tarea = this.crearTareaVacia();
-
-  // Modal Resolución
-  mostrarModalResolucion = false;
-  tareaACompletar: Tarea | null = null;
-  resolucionTexto = '';
-  guardandoResolucion = false;
-
-  estados = [
-    { valor: 'pendiente', etiqueta: 'Pendiente' },
-    { valor: 'en progreso', etiqueta: 'En Progreso' },
-    { valor: 'completada', etiqueta: 'Completada' }
-  ];
-
-  prioridades = [
-    { valor: 'baja', etiqueta: 'Baja' },
-    { valor: 'media', etiqueta: 'Media' },
-    { valor: 'alta', etiqueta: 'Alta' }
-  ];
-
   private tareasService = inject(TareasService);
   private piscinasService = inject(PiscinasService);
   private router = inject(Router);
-  private cdr = inject(ChangeDetectorRef);
-  private ngZone = inject(NgZone);
+  private route = inject(ActivatedRoute);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
+
+  readonly ETIQUETA_ESTADO = ETIQUETA_ESTADO_TAREA;
+  readonly CLASE_ESTADO = CLASE_ESTADO_TAREA;
+  readonly CLASE_PRIORIDAD = CLASE_PRIORIDAD;
+  readonly formatearFecha = formatearFecha;
+  readonly elementosPorPagina = 12;
+  readonly prioridades: Tarea['prioridad'][] = ['baja', 'media', 'alta'];
+
+  tareas = signal<Tarea[]>([]);
+  piscinas = signal<Piscina[]>([]);
+  cargando = signal(true);
+  error = signal<string | null>(null);
+
+  busqueda = signal('');
+  filtro = signal<FiltroEstado>('activas');
+  pagina = signal(0);
+
+  // Nueva tarea
+  modalNueva = signal(false);
+  guardando = signal(false);
+  intentado = signal(false);
+  nueva: Tarea = this.tareaVacia();
+
+  // Completar
+  aCompletar = signal<Tarea | null>(null);
+  resolucion = '';
+
+  private nombres = computed(() => new Map(this.piscinas().map(p => [p.id, p.nombre])));
+
+  conteo = computed(() => {
+    const t = this.tareas();
+    return {
+      activas: t.filter(x => x.estado !== 'completada').length,
+      pendiente: t.filter(x => x.estado === 'pendiente').length,
+      'en progreso': t.filter(x => x.estado === 'en progreso').length,
+      completada: t.filter(x => x.estado === 'completada').length,
+    };
+  });
+
+  filtradas = computed(() => {
+    const q = this.busqueda().toLowerCase().trim();
+    const f = this.filtro();
+    return this.tareas().filter(t => {
+      const pasaEstado = f === 'activas' ? t.estado !== 'completada' : t.estado === f;
+      if (!pasaEstado) return false;
+      if (!q) return true;
+      return (
+        t.descripcion.toLowerCase().includes(q) ||
+        this.nombrePiscina(t.piscinaId).toLowerCase().includes(q) ||
+        (t.responsable ?? '').toLowerCase().includes(q)
+      );
+    });
+  });
+
+  totalPaginas = computed(() => Math.max(1, Math.ceil(this.filtradas().length / this.elementosPorPagina)));
+
+  paginadas = computed(() => {
+    const inicio = this.pagina() * this.elementosPorPagina;
+    return this.filtradas().slice(inicio, inicio + this.elementosPorPagina);
+  });
 
   ngOnInit(): void {
-    this.cargarPiscinas();
+    const estado = this.route.snapshot.queryParamMap.get('estado') as FiltroEstado | null;
+    if (estado && ['activas', 'pendiente', 'en progreso', 'completada'].includes(estado)) this.filtro.set(estado);
+    this.piscinasService.obtenerPiscinas().subscribe({
+      next: p => this.piscinas.set(p.sort((a: Piscina, b: Piscina) => a.nombre.localeCompare(b.nombre, 'es'))),
+      error: () => {},
+    });
     this.cargarTareas();
   }
 
-  cargarPiscinas(): void {
-    this.piscinasService.obtenerPiscinas().subscribe({
-      next: (piscinas) => {
-        this.piscinas = piscinas;
-        this.cdr.markForCheck();
-      },
-      error: (err) => {
-        console.error('Error al cargar piscinas:', err);
-      }
-    });
-  }
-
   cargarTareas(): void {
-    this.cargando = true;
-    this.error = null;
+    this.cargando.set(true);
+    this.error.set(null);
     this.tareasService.obtenerTodasLasTareas().subscribe({
-      next: (tareas) => {
-        this.tareas = tareas.filter(t => t.estado !== 'facturado').sort((a, b) => 
-          new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime()
+      next: tareas => {
+        this.tareas.set(
+          tareas.filter(t => t.estado !== 'facturado').sort((a, b) => compararFechas(b.fechaCreacion, a.fechaCreacion)),
         );
-        this.cargando = false;
-        this.cdr.markForCheck();
+        this.cargando.set(false);
       },
-      error: (err) => {
-        this.error = 'Error al cargar las tareas: ' + (err?.message || 'desconocido');
-        this.cargando = false;
-        this.cdr.markForCheck();
-      }
+      error: () => {
+        this.error.set('No se pudieron cargar las tareas.');
+        this.cargando.set(false);
+      },
     });
   }
 
-  verTarea(id: string | undefined): void {
-    if (id) {
-      this.router.navigate(['/tareas', id]);
-    }
+  nombrePiscina(id: string): string {
+    return this.nombres().get(id) ?? 'Sin piscina';
   }
 
-  eliminarTarea(id: string | undefined): void {
-    if (id && confirm('¿Estás seguro de que deseas eliminar esta tarea?')) {
-      this.tareasService.eliminarTarea(id).then(() => {
-        this.cargarTareas();
-      });
-    }
+  /** Días hasta el vencimiento; negativo si ya ha vencido. Solo para tareas abiertas. */
+  diasVencimiento(t: Tarea): number | null {
+    if (t.estado === 'completada') return null;
+    const d = diasDesde(t.fechaVencimiento);
+    return d === null ? null : -d;
   }
 
-  cambiarEstado(tarea: Tarea, event: Event): void {
-    event.stopPropagation();
-    if (!tarea.id) return;
+  textoVencimiento(t: Tarea): string {
+    const d = this.diasVencimiento(t);
+    if (t.estado === 'completada') return `Hecha el ${formatearFecha(t.fechaVencimiento)}`;
+    if (d === null) return 'Sin fecha';
+    if (d < 0) return `Vencida hace ${-d} ${d === -1 ? 'día' : 'días'}`;
+    if (d === 0) return 'Vence hoy';
+    if (d === 1) return 'Vence mañana';
+    return `Vence el ${formatearFecha(t.fechaVencimiento)}`;
+  }
 
-    const estadosSiguientes: { [key: string]: 'pendiente' | 'en progreso' | 'completada' } = {
-      'pendiente': 'en progreso',
-      'en progreso': 'completada',
-      'completada': 'pendiente'
-    };
+  // ---------- Filtros ----------
 
-    const nuevoEstado = estadosSiguientes[tarea.estado];
-    
-    // Si va a pasar a completada, mostrar confirmación y modal de resolución
-    if (nuevoEstado === 'completada') {
-      if (confirm('¿Estás seguro de que deseas completar esta tarea?')) {
-        this.tareaACompletar = tarea;
-        this.resolucionTexto = tarea.resolucion || '';
-        this.mostrarModalResolucion = true;
-      }
+  buscar(valor: string): void {
+    this.busqueda.set(valor);
+    this.pagina.set(0);
+  }
+
+  setFiltro(f: FiltroEstado): void {
+    this.filtro.set(f);
+    this.pagina.set(0);
+  }
+
+  irAPagina(n: number): void {
+    if (n >= 0 && n < this.totalPaginas()) this.pagina.set(n);
+  }
+
+  // ---------- Acciones ----------
+
+  async avanzarEstado(t: Tarea): Promise<void> {
+    if (!t.id) return;
+    const siguiente = SIGUIENTE_ESTADO[t.estado];
+    if (siguiente === 'completada') {
+      this.resolucion = t.resolucion ?? '';
+      this.aCompletar.set(t);
       return;
     }
-    
-    this.tareasService.actualizarTarea(tarea.id, { estado: nuevoEstado }).then(() => {
-      this.ngZone.run(() => {
-        tarea.estado = nuevoEstado;
+    if (t.estado === 'completada') {
+      const ok = await this.confirm.confirmar({
+        titulo: '¿Reabrir la tarea?',
+        mensaje: 'Volverá a estar pendiente.',
+        confirmar: 'Reabrir',
       });
-    }).catch((err) => {
-      console.error('Error al actualizar estado:', err);
-    });
+      if (!ok) return;
+    }
+    try {
+      await this.tareasService.actualizarTarea(t.id, { estado: siguiente });
+      this.actualizarLocal(t.id, { estado: siguiente });
+    } catch {
+      this.toast.error('No se pudo cambiar el estado');
+    }
   }
 
-  cerrarModalResolucion(): void {
-    this.mostrarModalResolucion = false;
-    this.tareaACompletar = null;
-    this.resolucionTexto = '';
-  }
-
-  guardarResolucion(): void {
-    if (!this.tareaACompletar?.id) return;
-    
-    this.guardandoResolucion = true;
-    const tareaRef = this.tareaACompletar;
-    const resolucion = this.resolucionTexto;
-    const fechaCompletada = new Date().toISOString().split('T')[0];
-    
-    this.tareasService.actualizarTarea(tareaRef.id!, { 
+  async completar(): Promise<void> {
+    const t = this.aCompletar();
+    if (!t?.id) return;
+    const cambios: Partial<Tarea> = {
       estado: 'completada',
-      resolucion: resolucion,
-      fechaVencimiento: fechaCompletada
-    }).then(() => {
-      this.ngZone.run(() => {
-        tareaRef.estado = 'completada';
-        tareaRef.resolucion = resolucion;
-        tareaRef.fechaVencimiento = fechaCompletada;
-        this.guardandoResolucion = false;
-        this.cerrarModalResolucion();
-      });
-    }).catch((err) => {
-      this.ngZone.run(() => {
-        console.error('Error al guardar resolución:', err);
-        this.guardandoResolucion = false;
-        this.cerrarModalResolucion();
-        alert('Error al completar la tarea. Verifica que estés autenticado.');
-      });
-    });
-  }
-
-  formatearFecha(fecha: string): string {
-    return new Date(fecha).toLocaleDateString('es-ES', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  }
-
-  obtenerClaseEstado(estado: string): string {
-    switch (estado) {
-      case 'completada':
-        return 'estado-completada';
-      case 'en progreso':
-        return 'estado-en-progreso';
-      case 'pendiente':
-        return 'estado-pendiente';
-      case 'facturado':
-        return 'estado-facturado';
-      default:
-        return 'estado-pendiente';
+      resolucion: this.resolucion.trim(),
+      fechaVencimiento: hoyISO(),
+    };
+    this.guardando.set(true);
+    try {
+      await this.tareasService.actualizarTarea(t.id, cambios);
+      this.actualizarLocal(t.id, cambios);
+      this.aCompletar.set(null);
+      this.toast.ok('Tarea completada');
+    } catch {
+      this.toast.error('No se pudo completar la tarea');
+    } finally {
+      this.guardando.set(false);
     }
   }
 
-  obtenerClasePrioridad(prioridad: string): string {
-    switch (prioridad) {
-      case 'alta':
-        return 'prioridad-alta';
-      case 'media':
-        return 'prioridad-media';
-      case 'baja':
-        return 'prioridad-baja';
-      default:
-        return 'prioridad-media';
+  async facturar(t: Tarea): Promise<void> {
+    if (!t.id) return;
+    const ok = await this.confirm.confirmar({
+      titulo: '¿Marcar como facturada?',
+      mensaje: 'La tarea pasará a «Tareas facturadas» y dejará de aparecer aquí.',
+      confirmar: 'Facturar',
+    });
+    if (!ok) return;
+    try {
+      await this.tareasService.actualizarTarea(t.id, { estado: 'facturado' });
+      this.tareas.update(lista => lista.filter(x => x.id !== t.id));
+      this.toast.ok('Tarea facturada');
+    } catch {
+      this.toast.error('No se pudo facturar la tarea');
     }
   }
 
-  obtenerNombrePiscina(piscinaId: string): string {
-    const piscina = this.piscinas.find(p => p.id === piscinaId);
-    return piscina ? piscina.nombre : 'Sin especificar';
+  async eliminar(t: Tarea): Promise<void> {
+    if (!t.id) return;
+    const ok = await this.confirm.confirmar({
+      titulo: '¿Eliminar esta tarea?',
+      mensaje: t.descripcion,
+      confirmar: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
+    try {
+      await this.tareasService.eliminarTarea(t.id);
+      this.tareas.update(lista => lista.filter(x => x.id !== t.id));
+      this.toast.ok('Tarea eliminada');
+    } catch {
+      this.toast.error('No se pudo eliminar la tarea');
+    }
   }
 
-  crearNuevaTarea(): void {
-    this.nuevaTarea = this.crearTareaVacia();
-    this.errorModal = '';
-    this.enviado = false;
-    this.mostrarModal = true;
+  ver(t: Tarea): void {
+    if (t.id) this.router.navigate(['/tareas', t.id]);
   }
 
-  cerrarModal(): void {
-    this.mostrarModal = false;
-    this.errorModal = '';
-    this.enviado = false;
+  private actualizarLocal(id: string, cambios: Partial<Tarea>): void {
+    this.tareas.update(lista => lista.map(x => (x.id === id ? { ...x, ...cambios } : x)));
   }
 
-  crearTareaVacia(): Tarea {
+  // ---------- Nueva tarea ----------
+
+  private tareaVacia(): Tarea {
     return {
       piscinaId: '',
       descripcion: '',
       estado: 'pendiente',
       prioridad: 'media',
       fechaCreacion: new Date().toISOString(),
-      fechaVencimiento: new Date().toISOString().split('T')[0],
-      responsable: ''
+      fechaVencimiento: hoyISO(),
+      responsable: '',
     };
   }
 
-  validarFormulario(): boolean {
-    if (!this.nuevaTarea.piscinaId.trim()) {
-      this.errorModal = 'Por favor selecciona una piscina';
-      return false;
-    }
-    if (!this.nuevaTarea.descripcion.trim()) {
-      this.errorModal = 'Por favor ingresa una descripción';
-      return false;
-    }
-    if (!this.nuevaTarea.fechaVencimiento) {
-      this.errorModal = 'Por favor selecciona una fecha de vencimiento';
-      return false;
-    }
-    return true;
+  abrirNueva(): void {
+    this.nueva = this.tareaVacia();
+    this.intentado.set(false);
+    this.modalNueva.set(true);
   }
 
-  guardarNuevaTarea(): void {
-    this.enviado = true;
-    if (!this.validarFormulario()) {
-      return;
-    }
-
-    this.guardandoTarea = true;
-    this.errorModal = '';
-
-    this.tareasService.agregarTarea(this.nuevaTarea).then(() => {
-      this.guardandoTarea = false;
-      this.cerrarModal();
-      this.cargarTareas();
-      this.cdr.markForCheck();
-    }).catch((err) => {
-      console.error('Error creando tarea:', err);
-      this.errorModal = 'Error al crear la tarea. Por favor, intenta de nuevo.';
-      this.guardandoTarea = false;
-      this.cdr.markForCheck();
-    });
-  }
-
-  facturarTarea(tarea: Tarea, event: Event): void {
-    event.stopPropagation();
-    if (!tarea.id) return;
-    if (!confirm('¿Marcar esta tarea como facturada? Dejará de aparecer en la lista de tareas activas.')) return;
-    this.tareasService.actualizarTarea(tarea.id, { estado: 'facturado' }).then(() => {
-      this.ngZone.run(() => {
-        this.tareas = this.tareas.filter(t => t.id !== tarea.id);
-        this.cdr.markForCheck();
+  async guardarNueva(): Promise<void> {
+    this.intentado.set(true);
+    if (!this.nueva.piscinaId || !this.nueva.descripcion.trim() || !this.nueva.fechaVencimiento) return;
+    this.guardando.set(true);
+    try {
+      await this.tareasService.agregarTarea({
+        ...this.nueva,
+        descripcion: this.nueva.descripcion.trim(),
+        fechaCreacion: new Date().toISOString(),
       });
-    }).catch((err) => {
-      console.error('Error al facturar tarea:', err);
-    });
-  }
-
-  // Filtrado
-  get tareasFiltradas(): Tarea[] {
-    const termino = this.terminoBuscador.toLowerCase().trim();
-    if (!termino) {
-      return this.tareas.filter(t => t.estado !== 'facturado');
+      this.modalNueva.set(false);
+      this.toast.ok('Tarea creada');
+      this.cargarTareas();
+    } catch {
+      this.toast.error('No se pudo crear la tarea');
+    } finally {
+      this.guardando.set(false);
     }
-    return this.tareas.filter(tarea => tarea.estado !== 'facturado' &&
-      tarea.descripcion.toLowerCase().includes(termino) ||
-      this.obtenerNombrePiscina(tarea.piscinaId).toLowerCase().includes(termino)
-    );
-  }
-
-  // Paginación
-  get tareasPaginadas(): Tarea[] {
-    const inicio = this.paginaActual * this.elementosPorPagina;
-    const fin = inicio + this.elementosPorPagina;
-    return this.tareasFiltradas.slice(inicio, fin);
-  }
-
-  get totalPaginas(): number {
-    return Math.ceil(this.tareasFiltradas.length / this.elementosPorPagina);
-  }
-
-  irAPagina(numero: number): void {
-    if (numero >= 0 && numero < this.totalPaginas) {
-      this.paginaActual = numero;
-    }
-  }
-
-  paginaAnterior(): void {
-    if (this.paginaActual > 0) {
-      this.paginaActual--;
-    }
-  }
-
-  paginaSiguiente(): void {
-    if (this.paginaActual < this.totalPaginas - 1) {
-      this.paginaActual++;
-    }
-  }
-
-  actualizarBuscador(termino: string): void {
-    this.terminoBuscador = termino;
-    this.paginaActual = 0; // Volver a primera página al buscar
   }
 }

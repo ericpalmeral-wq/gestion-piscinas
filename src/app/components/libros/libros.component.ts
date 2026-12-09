@@ -1,274 +1,154 @@
-import { Component, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { LibrosService } from '../../services/libros.service';
 import { PiscinasService } from '../../services/piscinas.service';
 import { Libro } from '../../models/libro';
 import { Piscina } from '../../models/piscina';
+import { compararFechas, fechaRelativa, formatearFecha } from '../../utils/fechas';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { PageHeaderComponent } from '../../shared/ui/page-header.component';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 
-interface LibroConPiscina {
+interface FilaLibro {
   libro: Libro;
   piscina: Piscina | null;
+  ultimoControl: string | null;
+  incidenciasAbiertas: number;
 }
 
 @Component({
   selector: 'app-libros',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [RouterLink, IconComponent, PageHeaderComponent, EmptyStateComponent],
   template: `
-    <div class="contenedor">
-      <div class="encabezado">
-        <h1>📚 Libros de Registro</h1>
-      </div>
+    <div class="page">
+      <app-page-header titulo="Libros de registro" subtitulo="Registro sanitario de cada piscina: controles, incidencias y tratamientos" />
 
-      <div *ngIf="cargando()" class="cargando">
-        <p>Cargando libros...</p>
-      </div>
+      @if (error()) {
+        <div class="notice notice-bad" role="alert">
+          <app-icon name="aviso" [size]="18" /><span>{{ error() }}</span>
+        </div>
+      }
 
-      <div *ngIf="error()" class="alerta alerta-error">
-        {{ error() }}
-      </div>
+      <label class="input-group search">
+        <app-icon name="buscar" [size]="18" />
+        <span class="sr-only">Buscar libros</span>
+        <input type="search" class="input" placeholder="Buscar por piscina o ubicación"
+          [value]="busqueda()" (input)="busqueda.set($any($event.target).value)" />
+      </label>
 
-      <div *ngIf="!cargando() && librosConPiscina().length === 0" class="sin-datos">
-        <p>No hay libros de registro creados</p>
-      </div>
-
-      <div class="tabla-responsive" *ngIf="!cargando() && librosConPiscina().length > 0">
-        <table class="tabla">
-          <thead>
-            <tr>
-              <th>Piscina</th>
-              <th>Ubicación</th>
-              <th>Tipo</th>
-              <th>Vasos</th>
-              <th>Controles Diarios</th>
-              <th>Incidencias</th>
-              <th>Última Actualización</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let item of librosConPiscina()">
-              <td>
-                <strong>{{ item.piscina?.nombre || 'Sin nombre' }}</strong>
-              </td>
-              <td>{{ item.piscina?.ubicacion || 'N/A' }}</td>
-              <td>{{ item.libro.identificacionPiscina.tipoPiscina || 'N/A' }}</td>
-              <td>{{ item.libro.datosVasos.length }}</td>
-              <td>{{ item.libro.controlesDiariosAgua.length }}</td>
-              <td>
-                <span [class.tiene-incidencias]="item.libro.incidencias.length > 0">
-                  {{ item.libro.incidencias.length }}
-                </span>
-              </td>
-              <td>{{ formatearFecha(item.libro.fechaActualizacion) }}</td>
-              <td>
-                <a [routerLink]="['/libros', item.libro.piscinaId]" class="btn-ver">
-                  👁️ Ver
-                </a>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      @if (cargando()) {
+        <div class="skeleton skeleton-block" style="height: 240px"></div>
+      } @else if (filtradas().length === 0) {
+        <div class="card">
+          @if (filas().length === 0) {
+            <app-empty-state icono="libro" titulo="Aún no hay libros"
+              texto="El libro de una piscina se crea al abrirlo desde su ficha o al registrar el primer control." />
+          } @else {
+            <app-empty-state icono="buscar" titulo="Ningún libro coincide" texto="Prueba con otro texto." />
+          }
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table class="table table-cards">
+            <thead>
+              <tr>
+                <th scope="col">Piscina</th>
+                <th scope="col" class="cell-num">Vasos</th>
+                <th scope="col" class="cell-num">Controles</th>
+                <th scope="col">Último control</th>
+                <th scope="col">Incidencias</th>
+                <th scope="col"><span class="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of filtradas(); track f.libro.id) {
+                <tr>
+                  <td class="cell-primary" data-label="Piscina">
+                    <a class="lb-title" [routerLink]="['/libros', f.libro.piscinaId]">{{ f.piscina?.nombre || 'Piscina eliminada' }}</a>
+                    <span class="lb-sub">{{ f.piscina?.ubicacion || f.libro.identificacionPiscina.tipoPiscina || '' }}</span>
+                  </td>
+                  <td class="cell-num tnum" data-label="Vasos">{{ f.libro.datosVasos.length }}</td>
+                  <td class="cell-num tnum" data-label="Controles">{{ f.libro.controlesDiariosAgua.length }}</td>
+                  <td data-label="Último control">
+                    @if (f.ultimoControl) {
+                      {{ fechaRelativa(f.ultimoControl) }} <span class="lb-sub lb-inline">{{ formatearFecha(f.ultimoControl) }}</span>
+                    } @else {
+                      <span class="muted">Sin controles</span>
+                    }
+                  </td>
+                  <td data-label="Incidencias">
+                    @if (f.incidenciasAbiertas) {
+                      <span class="badge badge-warn">{{ f.incidenciasAbiertas }} {{ f.incidenciasAbiertas === 1 ? 'abierta' : 'abiertas' }}</span>
+                    } @else {
+                      <span class="muted">{{ f.libro.incidencias.length ? 'Todas resueltas' : 'Ninguna' }}</span>
+                    }
+                  </td>
+                  <td class="cell-actions">
+                    <a class="btn btn-sm" [routerLink]="['/libros', f.libro.piscinaId]">
+                      Abrir <app-icon name="chevron-der" [size]="16" />
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
     </div>
   `,
-  styles: [`
-    .contenedor {
-      max-width: 1400px;
-      margin: 0 auto;
-      padding: 20px;
-      font-family: 'Comfortaa', cursive;
-    }
-
-    .encabezado {
-      margin-bottom: 24px;
-    }
-
-    .encabezado h1 {
-      margin: 0;
-      color: #333;
-      font-size: 28px;
-    }
-
-    .cargando {
-      text-align: center;
-      padding: 60px 20px;
-      color: #667eea;
-      font-size: 16px;
-    }
-
-    .alerta {
-      padding: 12px 16px;
-      border-radius: 8px;
-      margin-bottom: 20px;
-      font-weight: 600;
-    }
-
-    .alerta-error {
-      background: #fee2e2;
-      color: #dc2626;
-      border-left: 4px solid #dc2626;
-    }
-
-    .sin-datos {
-      text-align: center;
-      padding: 60px 20px;
-      color: #999;
-      font-size: 15px;
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 4px 16px rgba(102, 126, 234, 0.08);
-    }
-
-    .tabla-responsive {
-      overflow-x: auto;
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 4px 16px rgba(102, 126, 234, 0.08);
-    }
-
-    .tabla {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 14px;
-    }
-
-    .tabla th {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      padding: 14px 12px;
-      text-align: left;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-
-    .tabla th:first-child {
-      border-radius: 12px 0 0 0;
-    }
-
-    .tabla th:last-child {
-      border-radius: 0 12px 0 0;
-    }
-
-    .tabla td {
-      padding: 14px 12px;
-      border-bottom: 1px solid #f0f0f0;
-      color: #333;
-    }
-
-    .tabla tr:hover {
-      background: #f8f9fa;
-    }
-
-    .tabla tr:last-child td:first-child {
-      border-radius: 0 0 0 12px;
-    }
-
-    .tabla tr:last-child td:last-child {
-      border-radius: 0 0 12px 0;
-    }
-
-    .tiene-incidencias {
-      background: #fef3c7;
-      color: #d97706;
-      padding: 4px 8px;
-      border-radius: 4px;
-      font-weight: 600;
-    }
-
-    .btn-ver {
-      display: inline-flex;
-      align-items: center;
-      padding: 8px 16px;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      text-decoration: none;
-      border-radius: 6px;
-      font-weight: 600;
-      font-size: 13px;
-      transition: transform 0.2s, box-shadow 0.2s;
-    }
-
-    .btn-ver:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-    }
-
-    @media (max-width: 768px) {
-      .contenedor {
-        padding: 12px;
-      }
-
-      .tabla {
-        font-size: 12px;
-      }
-
-      .tabla th,
-      .tabla td {
-        padding: 10px 8px;
-      }
-    }
-  `]
+  styles: `
+    .lb-title { display: block; font-weight: var(--fw-semibold); color: var(--ink); text-decoration: none; }
+    .lb-title:hover { color: var(--brand-strong); text-decoration: underline; text-underline-offset: 3px; }
+    .lb-sub { display: block; font-size: var(--fs-sm); color: var(--ink-3); }
+    .lb-inline { display: inline; margin-left: 4px; }
+  `,
 })
 export class LibrosComponent implements OnInit {
-  librosConPiscina = signal<LibroConPiscina[]>([]);
+  private librosService = inject(LibrosService);
+  private piscinasService = inject(PiscinasService);
+
+  readonly formatearFecha = formatearFecha;
+  readonly fechaRelativa = fechaRelativa;
+
+  filas = signal<FilaLibro[]>([]);
   cargando = signal(true);
   error = signal<string | null>(null);
+  busqueda = signal('');
 
-  private piscinas: Piscina[] = [];
-
-  constructor(
-    private librosService: LibrosService,
-    private piscinasService: PiscinasService
-  ) {}
+  filtradas = computed(() => {
+    const q = this.busqueda().toLowerCase().trim();
+    if (!q) return this.filas();
+    return this.filas().filter(
+      f => (f.piscina?.nombre ?? '').toLowerCase().includes(q) || (f.piscina?.ubicacion ?? '').toLowerCase().includes(q),
+    );
+  });
 
   ngOnInit(): void {
-    this.cargarDatos();
-  }
-
-  private cargarDatos(): void {
-    this.cargando.set(true);
-    
-    // Primero cargar las piscinas
-    this.piscinasService.obtenerPiscinas().subscribe({
-      next: (piscinas: Piscina[]) => {
-        this.piscinas = piscinas;
-        this.cargarLibros();
-      },
-      error: () => {
-        this.error.set('Error al cargar las piscinas');
-        this.cargando.set(false);
-      }
-    });
-  }
-
-  private cargarLibros(): void {
-    this.librosService.obtenerTodosLosLibros().subscribe({
-      next: (libros: Libro[]) => {
-        const librosConPiscina = libros.map(libro => ({
-          libro,
-          piscina: this.piscinas.find(p => p.id === libro.piscinaId) || null
-        }));
-        this.librosConPiscina.set(librosConPiscina);
+    forkJoin({
+      piscinas: this.piscinasService.obtenerPiscinas(),
+      libros: this.librosService.obtenerTodosLosLibros(),
+    }).subscribe({
+      next: ({ piscinas, libros }) => {
+        const filas = libros.map((libro: Libro) => {
+          const controles = [...(libro.controlesDiariosAgua ?? [])].sort((a, b) => compararFechas(b.fecha, a.fecha));
+          return {
+            libro,
+            piscina: piscinas.find((p: Piscina) => p.id === libro.piscinaId) ?? null,
+            ultimoControl: controles[0]?.fecha ?? null,
+            incidenciasAbiertas: (libro.incidencias ?? []).filter(i => !i.fechaResolucion).length,
+          } as FilaLibro;
+        });
+        this.filas.set(
+          filas.sort((a, b) => (a.piscina?.nombre ?? '~').localeCompare(b.piscina?.nombre ?? '~', 'es')),
+        );
         this.cargando.set(false);
       },
       error: () => {
-        this.error.set('Error al cargar los libros');
+        this.error.set('No se pudieron cargar los libros.');
         this.cargando.set(false);
-      }
+      },
     });
-  }
-
-  formatearFecha(fecha: any): string {
-    if (!fecha) return 'N/A';
-    
-    // Handle Firestore Timestamp
-    if (fecha.toDate) {
-      return fecha.toDate().toLocaleDateString('es-ES');
-    }
-    
-    // Handle Date object or string
-    return new Date(fecha).toLocaleDateString('es-ES');
   }
 }

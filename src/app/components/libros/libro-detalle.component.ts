@@ -18,13 +18,16 @@ import {
 } from '../../models/libro';
 import { Piscina } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { ConfirmService } from '../../shared/ui/confirm.service';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 @Component({
   selector: 'app-libro-detalle',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [CommonModule, RouterLink, FormsModule, IconComponent],
   templateUrl: './libro-detalle.component.html',
   styleUrls: ['./libro-detalle.component.css']
 })
@@ -33,6 +36,8 @@ export class LibroDetalleComponent implements OnInit {
   private librosService = inject(LibrosService);
   private piscinasService = inject(PiscinasService);
   private authService = inject(AuthService);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
 
   libro = signal<Libro | null>(null);
   piscina = signal<Piscina | null>(null);
@@ -606,7 +611,14 @@ export class LibroDetalleComponent implements OnInit {
   }
 
   async eliminarVaso(idVaso: string): Promise<void> {
-    if (!this.libro()?.id || !confirm('¿Eliminar este vaso?')) return;
+    if (!this.libro()?.id) return;
+    const ok = await this.confirm.confirmar({
+      titulo: `¿Eliminar el vaso ${idVaso}?`,
+      mensaje: 'Se quitará del libro de registro.',
+      confirmar: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
     
     try {
       await this.librosService.eliminarVaso(this.libro()!.id!, idVaso);
@@ -783,8 +795,7 @@ export class LibroDetalleComponent implements OnInit {
   }
 
   private mostrarExito(mensaje: string): void {
-    this.exito.set(mensaje);
-    setTimeout(() => this.exito.set(null), 3000);
+    this.toast.ok(mensaje);
   }
 
   formatearFecha(fecha: string): string {

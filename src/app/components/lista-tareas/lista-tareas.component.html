@@ -1,284 +1,202 @@
-<div class="tareas-seccion">
-  <div class="seccion-header">
-    <h3>✅ Gestor de Tareas</h3>
-    <button (click)="crearNuevaTarea()" class="btn-crear-principal">
-      + Nueva Tarea
+<div class="page">
+  <app-page-header titulo="Tareas" [subtitulo]="conteo().activas + ' abiertas · ' + conteo().completada + ' completadas sin facturar'">
+    <a class="btn" routerLink="/tareas-facturadas">
+      <app-icon name="euro" [size]="18" /> Facturadas
+    </a>
+    <button type="button" class="btn btn-primary" (click)="abrirNueva()">
+      <app-icon name="mas" [size]="18" /> Nueva tarea
+    </button>
+  </app-page-header>
+
+  @if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
+      <button type="button" class="btn btn-sm" (click)="cargarTareas()">Reintentar</button>
+    </div>
+  }
+
+  <div class="filters">
+    <label class="input-group search">
+      <app-icon name="buscar" [size]="18" />
+      <span class="sr-only">Buscar tareas</span>
+      <input type="search" class="input" placeholder="Buscar por descripción, piscina o responsable"
+        [value]="busqueda()" (input)="buscar($any($event.target).value)" />
+    </label>
+    <div class="chips" role="group" aria-label="Filtrar por estado">
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'activas'" (click)="setFiltro('activas')">
+        Abiertas <span class="count">{{ conteo().activas }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'pendiente'" (click)="setFiltro('pendiente')">
+        <i class="dot off"></i> Pendientes <span class="count">{{ conteo().pendiente }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'en progreso'" (click)="setFiltro('en progreso')">
+        <i class="dot warn"></i> En curso <span class="count">{{ conteo()['en progreso'] }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'completada'" (click)="setFiltro('completada')">
+        <i class="dot"></i> Completadas <span class="count">{{ conteo().completada }}</span>
+      </button>
+    </div>
+  </div>
+
+  @if (cargando()) {
+    <div class="table-wrap" aria-busy="true">
+      @for (i of [1, 2, 3, 4]; track i) {
+        <div class="skeleton skeleton-line lt-skel"></div>
+      }
+    </div>
+  } @else if (filtradas().length === 0) {
+    <div class="card">
+      @if (tareas().length === 0) {
+        <app-empty-state icono="tareas" titulo="No hay tareas" texto="Crea la primera para organizar el trabajo de los técnicos.">
+          <button type="button" class="btn btn-primary" (click)="abrirNueva()">
+            <app-icon name="mas" [size]="18" /> Nueva tarea
+          </button>
+        </app-empty-state>
+      } @else {
+        <app-empty-state icono="buscar" titulo="Ninguna tarea coincide" texto="Prueba con otro texto o cambia el filtro de estado." />
+      }
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table class="table table-cards">
+        <thead>
+          <tr>
+            <th scope="col">Tarea</th>
+            <th scope="col">Piscina</th>
+            <th scope="col">Prioridad</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Vencimiento</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of paginadas(); track t.id) {
+            <tr>
+              <td class="cell-primary" data-label="Tarea">
+                <a class="lt-title" [routerLink]="['/tareas', t.id]">{{ t.descripcion }}</a>
+                @if (t.responsable) {
+                  <span class="lt-sub">{{ t.responsable }}</span>
+                }
+              </td>
+              <td data-label="Piscina">
+                <a class="lt-pool" [routerLink]="['/piscinas', t.piscinaId]" [queryParams]="{ tab: 'tareas' }">
+                  {{ nombrePiscina(t.piscinaId) }}
+                </a>
+              </td>
+              <td data-label="Prioridad">
+                <span class="badge lt-cap" [class]="CLASE_PRIORIDAD[t.prioridad]">{{ t.prioridad }}</span>
+              </td>
+              <td data-label="Estado">
+                <button type="button" class="badge lt-state" [class]="CLASE_ESTADO[t.estado]" (click)="avanzarEstado(t)"
+                  [attr.aria-label]="'Estado: ' + ETIQUETA_ESTADO[t.estado] + '. Pulsa para avanzar'">
+                  {{ ETIQUETA_ESTADO[t.estado] }}
+                  <app-icon name="chevron-der" [size]="12" />
+                </button>
+              </td>
+              <td data-label="Vencimiento"
+                [class.txt-bad]="(diasVencimiento(t) ?? 1) < 0"
+                [class.txt-warn]="diasVencimiento(t) === 0">
+                {{ textoVencimiento(t) }}
+              </td>
+              <td class="cell-actions">
+                <div class="cluster">
+                  @if (t.estado === 'completada') {
+                    <button type="button" class="btn btn-sm" (click)="facturar(t)">
+                      <app-icon name="euro" [size]="16" /> Facturar
+                    </button>
+                  }
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(t)" aria-label="Eliminar tarea">
+                    <app-icon name="borrar" [size]="16" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (totalPaginas() > 1) {
+      <nav class="pagination" aria-label="Paginación">
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() - 1)" [disabled]="pagina() === 0">
+          <app-icon name="chevron-izq" [size]="16" /> Anterior
+        </button>
+        <span class="tnum">Página {{ pagina() + 1 }} de {{ totalPaginas() }}</span>
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() + 1)" [disabled]="pagina() >= totalPaginas() - 1">
+          Siguiente <app-icon name="chevron-der" [size]="16" />
+        </button>
+      </nav>
+    }
+  }
+</div>
+
+<!-- Nueva tarea -->
+<app-modal [abierto]="modalNueva()" titulo="Nueva tarea" (cerrar)="modalNueva.set(false)">
+  <form id="form-nueva-tarea" class="form" (ngSubmit)="guardarNueva()" novalidate autocomplete="off">
+    <div class="field">
+      <label class="label" for="nt-piscina">Piscina <span class="req" aria-hidden="true">*</span></label>
+      <select id="nt-piscina" class="select" name="piscina" [(ngModel)]="nueva.piscinaId"
+        [class.is-invalid]="intentado() && !nueva.piscinaId">
+        <option value="">Elige una piscina…</option>
+        @for (p of piscinas(); track p.id) {
+          <option [value]="p.id">{{ p.nombre }}</option>
+        }
+      </select>
+      @if (intentado() && !nueva.piscinaId) {
+        <span class="field-error">Elige la piscina.</span>
+      }
+    </div>
+    <div class="field">
+      <label class="label" for="nt-desc">Qué hay que hacer <span class="req" aria-hidden="true">*</span></label>
+      <textarea id="nt-desc" class="textarea" name="descripcion" rows="3" [(ngModel)]="nueva.descripcion"
+        [class.is-invalid]="intentado() && !nueva.descripcion.trim()"
+        placeholder="Ej.: Cambiar la junta de la válvula selectora"></textarea>
+      @if (intentado() && !nueva.descripcion.trim()) {
+        <span class="field-error">Describe la tarea.</span>
+      }
+    </div>
+    <div class="field">
+      <span class="label" id="nt-prio">Prioridad</span>
+      <div class="segmented" role="group" aria-labelledby="nt-prio">
+        @for (pr of prioridades; track pr) {
+          <button type="button" class="lt-cap" [class.seg-bad]="pr === 'alta'" [attr.aria-pressed]="nueva.prioridad === pr"
+            (click)="nueva.prioridad = pr">{{ pr }}</button>
+        }
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="nt-fecha">Vence el <span class="req" aria-hidden="true">*</span></label>
+        <input id="nt-fecha" type="date" class="input" name="vence" [(ngModel)]="nueva.fechaVencimiento" />
+      </div>
+      <div class="field">
+        <label class="label" for="nt-resp">Responsable</label>
+        <input id="nt-resp" class="input" name="responsable" [(ngModel)]="nueva.responsable" />
+      </div>
+    </div>
+  </form>
+  <div modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="modalNueva.set(false)">Cancelar</button>
+    <button type="submit" form="form-nueva-tarea" class="btn btn-primary" [disabled]="guardando()">
+      {{ guardando() ? 'Creando…' : 'Crear tarea' }}
     </button>
   </div>
+</app-modal>
 
-  <div *ngIf="cargando" class="cargando-tareas">
-    <p>Cargando tareas...</p>
+<!-- Completar -->
+<app-modal [abierto]="!!aCompletar()" titulo="Completar tarea" [subtitulo]="aCompletar()?.descripcion ?? ''"
+  (cerrar)="aCompletar.set(null)">
+  <div class="field">
+    <label class="label" for="lt-resol">Qué se ha hecho</label>
+    <textarea id="lt-resol" class="textarea" rows="4" [(ngModel)]="resolucion"
+      placeholder="Resumen del trabajo realizado (opcional)"></textarea>
+    <span class="hint">Se guardará con la fecha de hoy.</span>
   </div>
-
-  <div *ngIf="error" class="error-mensaje">
-    <p>{{ error }}</p>
-  </div>
-
-  <div *ngIf="!cargando && tareas.length === 0" class="sin-tareas">
-    <p>No hay tareas registradas. </p>
-    <button (click)="crearNuevaTarea()" class="btn-crear">
-      + Crear Primera Tarea
+  <div modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="aCompletar.set(null)">Cancelar</button>
+    <button type="button" class="btn btn-primary" (click)="completar()" [disabled]="guardando()">
+      <app-icon name="check" [size]="18" /> {{ guardando() ? 'Guardando…' : 'Marcar como completada' }}
     </button>
   </div>
-
-  <div *ngIf="!cargando && tareas.length > 0" class="tabla-tareas-contenedor">
-    <!-- Buscador -->
-    <div class="buscador-contenedor">
-      <input 
-        type="text" 
-        class="input-buscador"
-        placeholder="🔍 Buscar por descripción o piscina..."
-        [value]="terminoBuscador"
-        (input)="actualizarBuscador($event.target.value)"
-      />
-      <div *ngIf="terminoBuscador" class="info-busqueda">
-        {{ tareasFiltradas.length }} resultado(s) encontrado(s)
-      </div>
-    </div>
-
-    <table class="tabla-tareas">
-      <thead>
-        <tr>
-          <th>Piscina</th>
-          <th>Descripción</th>
-          <th>Vencimiento</th>
-          <th>Estado</th>
-          <th>Prioridad</th>
-          <th>Acciones</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let t of tareasPaginadas" class="fila-tarea" (click)="verTarea(t.id)">
-          <td class="celda-piscina">{{ obtenerNombrePiscina(t.piscinaId) }}</td>
-          <td class="celda-descripcion">{{ t.descripcion }}</td>
-          <td class="celda-fecha">{{ formatearFecha(t.fechaVencimiento) }}</td>
-          <td class="celda-estado">
-            <span 
-              class="badge-estado badge-clickeable" 
-              [ngClass]="obtenerClaseEstado(t.estado)"
-              (click)="cambiarEstado(t, $event)"
-              title="Click para cambiar estado">
-              {{ t.estado | uppercase }}
-            </span>
-          </td>
-          <td class="celda-prioridad">
-            <span class="badge-prioridad" [ngClass]="obtenerClasePrioridad(t.prioridad)">
-              {{ t.prioridad | uppercase }}
-            </span>
-          </td>
-          <td class="celda-acciones" (click)="$event.stopPropagation()">
-            <button class="btn-editar" (click)="verTarea(t.id)" title="Editar">
-              ✏️
-            </button>
-            <button class="btn-facturar" (click)="facturarTarea(t, $event)" title="Marcar como facturada">
-              🧾
-            </button>
-            <button class="btn-eliminar" (click)="eliminarTarea(t.id)" title="Eliminar">
-              🗑️
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-
-    <!-- Paginación -->
-    <div *ngIf="tareas.length > elementosPorPagina" class="paginacion">
-      <button (click)="paginaAnterior()" [disabled]="paginaActual === 0" class="btn-paginacion">
-        ← Anterior
-      </button>
-      <span class="info-pagina">
-        Página {{ paginaActual + 1 }} de {{ totalPaginas }}
-      </span>
-      <button (click)="paginaSiguiente()" [disabled]="paginaActual === totalPaginas - 1" class="btn-paginacion">
-        Siguiente →
-      </button>
-    </div>
-  </div>
-
-</div>
-
-<!-- Modal Nueva Tarea -->
-<div class="modal-overlay" *ngIf="mostrarModal" (click)="cerrarModal()">
-  <div class="modal-contenido" (click)="$event.stopPropagation()">
-    <div class="modal-header">
-      <h2>Nueva Tarea</h2>
-      <button type="button" class="btn-cerrar-modal" (click)="cerrarModal()" [disabled]="guardandoTarea">
-        ✕
-      </button>
-    </div>
-
-    <div *ngIf="errorModal" class="mensaje-error-modal">
-      {{ errorModal }}
-    </div>
-
-    <div class="formulario-modal">
-      <!-- Piscina -->
-      <div class="grupo-formulario">
-        <label for="piscina" class="etiqueta">
-          Piscina <span class="requerido">*</span>
-        </label>
-        <select
-          id="piscina"
-          [(ngModel)]="nuevaTarea.piscinaId"
-          class="campo-seleccion"
-          [class.error]="enviado && !nuevaTarea.piscinaId"
-          [disabled]="guardandoTarea"
-        >
-          <option value="">-- Selecciona una piscina --</option>
-          <option *ngFor="let piscina of piscinas" [value]="piscina.id">
-            {{ piscina.nombre }}
-          </option>
-        </select>
-      </div>
-
-      <!-- Descripción -->
-      <div class="grupo-formulario">
-        <label for="descripcion" class="etiqueta">
-          Descripción <span class="requerido">*</span>
-        </label>
-        <textarea
-          id="descripcion"
-          [(ngModel)]="nuevaTarea.descripcion"
-          class="campo-entrada"
-          [class.error]="enviado && !nuevaTarea.descripcion.trim()"
-          rows="3"
-          placeholder="Describe la tarea..."
-          [disabled]="guardandoTarea"
-        ></textarea>
-      </div>
-
-      <!-- Fila: Estado y Prioridad -->
-      <div class="fila-dos-columnas">
-        <div class="grupo-formulario">
-          <label for="estado" class="etiqueta">Estado</label>
-          <select
-            id="estado"
-            [(ngModel)]="nuevaTarea.estado"
-            class="campo-seleccion"
-            [disabled]="guardandoTarea"
-          >
-            <option *ngFor="let est of estados" [value]="est.valor">
-              {{ est.etiqueta }}
-            </option>
-          </select>
-        </div>
-
-        <div class="grupo-formulario">
-          <label for="prioridad" class="etiqueta">Prioridad</label>
-          <select
-            id="prioridad"
-            [(ngModel)]="nuevaTarea.prioridad"
-            class="campo-seleccion"
-            [disabled]="guardandoTarea"
-          >
-            <option *ngFor="let pri of prioridades" [value]="pri.valor">
-              {{ pri.etiqueta }}
-            </option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Fecha de Vencimiento -->
-      <div class="grupo-formulario">
-        <label for="fechaVencimiento" class="etiqueta">
-          Fecha de Vencimiento <span class="requerido">*</span>
-        </label>
-        <input
-          type="date"
-          id="fechaVencimiento"
-          [(ngModel)]="nuevaTarea.fechaVencimiento"
-          class="campo-entrada"
-          [class.error]="enviado && !nuevaTarea.fechaVencimiento"
-          [disabled]="guardandoTarea"
-        />
-      </div>
-
-      <!-- Responsable -->
-      <div class="grupo-formulario">
-        <label for="responsable" class="etiqueta">
-          Responsable <span class="opcional">(Opcional)</span>
-        </label>
-        <input
-          type="text"
-          id="responsable"
-          [(ngModel)]="nuevaTarea.responsable"
-          class="campo-entrada"
-          placeholder="Nombre del responsable"
-          [disabled]="guardandoTarea"
-        />
-      </div>
-
-      <!-- Botones -->
-      <div class="grupo-botones-modal">
-        <button
-          type="button"
-          class="btn btn-secundario"
-          (click)="cerrarModal()"
-          [disabled]="guardandoTarea"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          class="btn btn-primario"
-          (click)="guardarNuevaTarea()"
-          [disabled]="guardandoTarea"
-        >
-          {{ guardandoTarea ? 'Guardando...' : 'Crear Tarea' }}
-        </button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Modal Resolución -->
-<div class="modal-overlay" *ngIf="mostrarModalResolucion" (click)="cerrarModalResolucion()">
-  <div class="modal-contenido modal-resolucion" (click)="$event.stopPropagation()">
-    <div class="modal-header">
-      <h2>✅ Completar Tarea</h2>
-      <button type="button" class="btn-cerrar-modal" (click)="cerrarModalResolucion()" [disabled]="guardandoResolucion">
-        ✕
-      </button>
-    </div>
-
-    <div class="formulario-modal">
-      <div class="info-tarea-completar" *ngIf="tareaACompletar">
-        <p><strong>Tarea:</strong> {{ tareaACompletar.descripcion }}</p>
-        <p><strong>Piscina:</strong> {{ obtenerNombrePiscina(tareaACompletar.piscinaId) }}</p>
-      </div>
-
-      <div class="grupo-formulario">
-        <label for="resolucion" class="etiqueta">
-          Resolución <span class="opcional">(Opcional)</span>
-        </label>
-        <textarea
-          id="resolucion"
-          [(ngModel)]="resolucionTexto"
-          class="campo-entrada"
-          rows="4"
-          placeholder="Describe cómo se resolvió la tarea..."
-          [disabled]="guardandoResolucion"
-        ></textarea>
-      </div>
-
-      <div class="grupo-botones-modal">
-        <button
-          type="button"
-          class="btn btn-secundario"
-          (click)="cerrarModalResolucion()"
-          [disabled]="guardandoResolucion"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          class="btn btn-primario btn-completar"
-          (click)="guardarResolucion()"
-          [disabled]="guardandoResolucion"
-        >
-          {{ guardandoResolucion ? 'Guardando...' : 'Completar Tarea' }}
-        </button>
-      </div>
-    </div>
-  </div>
-</div>
+</app-modal>

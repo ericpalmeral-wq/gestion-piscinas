@@ -1,81 +1,82 @@
-<div class="tareas-seccion">
-  <div class="seccion-header">
-    <h3>🧾 Tareas Facturadas</h3>
-    <a routerLink="/tareas" class="btn-volver">← Volver a Tareas</a>
-  </div>
+<div class="page">
+  <app-page-header titulo="Tareas facturadas" [subtitulo]="tareas().length + ' en el archivo'" volver="/tareas" volverTexto="Tareas" />
 
-  <div *ngIf="cargando" class="cargando-tareas">
-    <p>Cargando tareas facturadas...</p>
-  </div>
+  @if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
+      <button type="button" class="btn btn-sm" (click)="cargar()">Reintentar</button>
+    </div>
+  }
 
-  <div *ngIf="error" class="error-mensaje">
-    <p>{{ error }}</p>
-  </div>
+  <label class="input-group search">
+    <app-icon name="buscar" [size]="18" />
+    <span class="sr-only">Buscar tareas facturadas</span>
+    <input type="search" class="input" placeholder="Buscar por descripción, piscina o responsable"
+      [value]="busqueda()" (input)="buscar($any($event.target).value)" />
+  </label>
 
-  <div *ngIf="!cargando && tareas.length === 0" class="sin-tareas">
-    <p>No hay tareas facturadas todavía.</p>
-  </div>
-
-  <div *ngIf="!cargando && tareas.length > 0" class="tabla-tareas-contenedor">
-    <!-- Buscador -->
-    <div class="buscador-contenedor">
-      <input
-        type="text"
-        class="input-buscador"
-        placeholder="🔍 Buscar por descripción o piscina..."
-        [value]="terminoBuscador"
-        (input)="actualizarBuscador($event.target.value)"
-      />
-      <div *ngIf="terminoBuscador" class="info-busqueda">
-        {{ tareasFiltradas.length }} resultado(s) encontrado(s)
-      </div>
+  @if (cargando()) {
+    <div class="skeleton skeleton-block" style="height: 240px"></div>
+  } @else if (filtradas().length === 0) {
+    <div class="card">
+      @if (tareas().length === 0) {
+        <app-empty-state icono="euro" titulo="Aún no hay tareas facturadas"
+          texto="Cuando factures una tarea completada aparecerá aquí." />
+      } @else {
+        <app-empty-state icono="buscar" titulo="Ninguna tarea coincide" texto="Prueba con otro texto." />
+      }
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table class="table table-cards">
+        <thead>
+          <tr>
+            <th scope="col">Tarea</th>
+            <th scope="col">Piscina</th>
+            <th scope="col">Prioridad</th>
+            <th scope="col">Terminada</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of paginadas(); track t.id) {
+            <tr>
+              <td class="cell-primary" data-label="Tarea">
+                <a class="tf-title" [routerLink]="['/tareas', t.id]" [queryParams]="{ modo: 'ver' }">{{ t.descripcion }}</a>
+                @if (t.resolucion) {
+                  <span class="tf-sub">{{ t.resolucion }}</span>
+                }
+              </td>
+              <td data-label="Piscina">{{ nombrePiscina(t.piscinaId) }}</td>
+              <td data-label="Prioridad"><span class="badge tf-cap" [class]="CLASE_PRIORIDAD[t.prioridad]">{{ t.prioridad }}</span></td>
+              <td data-label="Terminada" class="tnum">{{ formatearFecha(t.fechaVencimiento) }}</td>
+              <td class="cell-actions">
+                <div class="cluster">
+                  <button type="button" class="btn btn-sm btn-ghost" (click)="devolver(t)">
+                    <app-icon name="flecha-izq" [size]="16" /> Devolver
+                  </button>
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(t)" aria-label="Eliminar tarea">
+                    <app-icon name="borrar" [size]="16" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
     </div>
 
-    <table class="tabla-tareas">
-      <thead>
-        <tr>
-          <th>Piscina</th>
-          <th>Descripción</th>
-          <th>Vencimiento</th>
-          <th>Prioridad</th>
-          <th>Resolución</th>
-          <th>Acciones</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let t of tareasPaginadas" class="fila-tarea" (click)="verTarea(t.id)">
-          <td class="celda-piscina">{{ obtenerNombrePiscina(t.piscinaId) }}</td>
-          <td class="celda-descripcion">{{ t.descripcion }}</td>
-          <td class="celda-fecha">{{ formatearFecha(t.fechaVencimiento) }}</td>
-          <td class="celda-prioridad">
-            <span class="badge-prioridad" [ngClass]="obtenerClasePrioridad(t.prioridad)">
-              {{ t.prioridad | uppercase }}
-            </span>
-          </td>
-          <td class="celda-resolucion">{{ t.resolucion || '—' }}</td>
-          <td class="celda-acciones" (click)="$event.stopPropagation()">
-            <button class="btn-editar" (click)="verTarea(t.id)" title="Ver detalle">
-              👁️
-            </button>
-            <button class="btn-eliminar" (click)="eliminarTarea(t.id)" title="Eliminar">
-              🗑️
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-
-    <!-- Paginación -->
-    <div *ngIf="tareas.length > elementosPorPagina" class="paginacion">
-      <button (click)="paginaAnterior()" [disabled]="paginaActual === 0" class="btn-paginacion">
-        ← Anterior
-      </button>
-      <span class="info-pagina">
-        Página {{ paginaActual + 1 }} de {{ totalPaginas }}
-      </span>
-      <button (click)="paginaSiguiente()" [disabled]="paginaActual === totalPaginas - 1" class="btn-paginacion">
-        Siguiente →
-      </button>
-    </div>
-  </div>
+    @if (totalPaginas() > 1) {
+      <nav class="pagination" aria-label="Paginación">
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() - 1)" [disabled]="pagina() === 0">
+          <app-icon name="chevron-izq" [size]="16" /> Anterior
+        </button>
+        <span class="tnum">Página {{ pagina() + 1 }} de {{ totalPaginas() }}</span>
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() + 1)" [disabled]="pagina() >= totalPaginas() - 1">
+          Siguiente <app-icon name="chevron-der" [size]="16" />
+        </button>
+      </nav>
+    }
+  }
 </div>

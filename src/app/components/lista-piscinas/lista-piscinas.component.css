@@ -1,34 +1,5 @@
-.filters {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.search {
-  max-width: 520px;
-}
-.filters-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
-  align-items: center;
-}
 .freq-filter .select {
   min-width: 220px;
-}
-.dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: var(--ok);
-}
-.dot.bad {
-  background: var(--bad);
-}
-.dot.warn {
-  background: var(--warn);
-}
-.dot.off {
-  background: var(--off);
 }
 
 .pool {

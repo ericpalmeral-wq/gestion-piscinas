@@ -1,109 +1,83 @@
-import { Component, Input, Output, EventEmitter, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { UsuariosService } from '../../services/usuarios.service';
-import { Usuario, UsuarioData } from '../../models/usuario';
-import { signal } from '@angular/core';
+import { Usuario } from '../../models/usuario';
+import { IconComponent, NombreIcono } from '../../shared/ui/icon.component';
 
+export const ROLES_USUARIO: { valor: Usuario['rol']; etiqueta: string; descripcion: string; icono: NombreIcono }[] = [
+  { valor: 'administrador', etiqueta: 'Administrador', descripcion: 'Acceso completo', icono: 'escudo' },
+  { valor: 'gestor', etiqueta: 'Gestor', descripcion: 'Tareas y facturación', icono: 'checklist' },
+  { valor: 'tecnico', etiqueta: 'Técnico', descripcion: 'Sus piscinas, a pie de agua', icono: 'herramienta' },
+  { valor: 'cliente', etiqueta: 'Cliente', descripcion: 'Ve sus piscinas y presupuestos', icono: 'usuario' },
+  { valor: 'invitado', etiqueta: 'Invitado', descripcion: 'Sin acceso a datos', icono: 'ver' },
+];
+
+/** Alta y edición de usuarios; se usa dentro de un <app-modal>. */
 @Component({
   selector: 'app-formulario-usuario',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule, IconComponent],
   templateUrl: './formulario-usuario.component.html',
-  styleUrls: ['./formulario-usuario.component.css']
+  styleUrls: ['./formulario-usuario.component.css'],
 })
 export class FormularioUsuarioComponent implements OnInit {
-  @Input() usuario: Usuario | null = null;
-  @Output() usuarioGuardado = new EventEmitter<void>();
-  @Output() cerrar = new EventEmitter<void>();
+  usuario = input<Usuario | null>(null);
+  usuarioGuardado = output<void>();
+  cerrar = output<void>();
 
   private usuariosService = inject(UsuariosService);
 
-  usuarioEditado = signal<Partial<Usuario>>({
+  readonly ROLES = ROLES_USUARIO;
+
+  form: { email: string; nombre: string; rol: Usuario['rol']; estado: Usuario['estado'] } = {
     email: '',
     nombre: '',
     rol: 'cliente',
-    estado: 'activo'
-  });
-  guardando = signal<boolean>(false);
-  error = signal<string>('');
+    estado: 'activo',
+  };
+  guardando = signal(false);
+  intentado = signal(false);
+  error = signal('');
 
-  readonly ROLES = [
-    { valor: 'administrador', etiqueta: 'Administrador', icono: '👑' },
-    { valor: 'gestor', etiqueta: 'Gestor', icono: '📋' },
-    { valor: 'tecnico', etiqueta: 'Técnico', icono: '🔧' },
-    { valor: 'cliente', etiqueta: 'Cliente', icono: '👤' },
-    { valor: 'invitado', etiqueta: 'Invitado', icono: '👁️' }
-  ];
+  get editando(): boolean {
+    return !!this.usuario();
+  }
+
+  get emailValido(): boolean {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.form.email.trim());
+  }
 
   ngOnInit(): void {
-    if (this.usuario) {
-      this.usuarioEditado.set({ ...this.usuario });
-    }
+    const u = this.usuario();
+    if (u) this.form = { email: u.email, nombre: u.nombre, rol: u.rol, estado: u.estado };
   }
 
   async guardar(): Promise<void> {
-    if (!this.validarFormulario()) {
-      return;
-    }
-
+    this.intentado.set(true);
+    if (!this.emailValido || !this.form.nombre.trim()) return;
     this.guardando.set(true);
     this.error.set('');
-
     try {
-      if (this.usuario) {
-        // Actualizar usuario existente
-        await this.usuariosService.actualizarUsuario(this.usuario.uid, {
-          nombre: this.usuarioEditado().nombre!,
-          rol: this.usuarioEditado().rol,
-          estado: this.usuarioEditado().estado
+      const u = this.usuario();
+      if (u) {
+        await this.usuariosService.actualizarUsuario(u.uid, {
+          nombre: this.form.nombre.trim(),
+          rol: this.form.rol,
+          estado: this.form.estado,
         });
       } else {
-        // Crear nuevo usuario
         await this.usuariosService.crearUsuario({
-          email: this.usuarioEditado().email!,
-          nombre: this.usuarioEditado().nombre!,
-          rol: this.usuarioEditado().rol,
-          estado: this.usuarioEditado().estado
+          email: this.form.email.trim(),
+          nombre: this.form.nombre.trim(),
+          rol: this.form.rol,
+          estado: this.form.estado,
         });
       }
-
       this.usuarioGuardado.emit();
-    } catch (err) {
-      console.error('Error al guardar usuario:', err);
-      this.error.set('Error al guardar el usuario. Intenta nuevamente.');
+    } catch {
+      this.error.set('No se pudo guardar el usuario. Inténtalo de nuevo.');
     } finally {
       this.guardando.set(false);
     }
-  }
-
-  validarFormulario(): boolean {
-    const usuario = this.usuarioEditado();
-
-    if (!usuario.email || !usuario.email.trim()) {
-      this.error.set('El email es requerido');
-      return false;
-    }
-
-    if (!this.esEmailValido(usuario.email)) {
-      this.error.set('Ingresa un email válido');
-      return false;
-    }
-
-    if (!usuario.nombre || !usuario.nombre.trim()) {
-      this.error.set('El nombre es requerido');
-      return false;
-    }
-
-    return true;
-  }
-
-  esEmailValido(email: string): boolean {
-    const expresion = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return expresion.test(email);
-  }
-
-  cancelar(): void {
-    this.cerrar.emit();
   }
 }

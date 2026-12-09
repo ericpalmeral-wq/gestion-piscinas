@@ -1,74 +1,60 @@
-import { Component, OnInit, signal, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PiscinasService } from '../../services/piscinas.service';
-import { Piscina, PiscinaData } from '../../models/piscina';
+import { Piscina } from '../../models/piscina';
+import { aFecha, fechaRelativa, formatearFecha } from '../../utils/fechas';
+import { RANGO_CLORO, RANGO_PH, parametrosFueraDeRango } from '../../utils/piscina-estado';
+import { GaugeComponent } from '../../shared/ui/gauge.component';
+import { IconComponent } from '../../shared/ui/icon.component';
 
+/** Página pública (QR): solo datos útiles para bañistas, sin notas internas. */
 @Component({
   selector: 'app-piscina-publica',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [RouterLink, GaugeComponent, IconComponent],
   templateUrl: './piscina-publica.component.html',
-  styleUrls: ['./piscina-publica.component.css']
+  styleUrls: ['./piscina-publica.component.css'],
 })
 export class PiscinaPublicaComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private piscinasService = inject(PiscinasService);
 
+  readonly RANGO_PH = RANGO_PH;
+  readonly RANGO_CLORO = RANGO_CLORO;
+  readonly formatearFecha = formatearFecha;
+  readonly fechaRelativa = fechaRelativa;
+
   piscina = signal<Piscina | null>(null);
   cargando = signal(true);
   error = signal<string | null>(null);
-  Math = Math;
+
+  aguaCorrecta = computed(() => {
+    const p = this.piscina();
+    return !!p && !parametrosFueraDeRango(p);
+  });
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
-    if (id) {
-      this.cargarPiscina(id);
+    if (!id) {
+      this.error.set('Enlace no válido.');
+      this.cargando.set(false);
+      return;
     }
-  }
-
-  private cargarPiscina(id: string): void {
-    this.cargando.set(true);
-    this.error.set(null);
-
     this.piscinasService.obtenerPiscinaPorId(id).subscribe({
-      next: (piscina: any) => {
-        if (piscina) {
-          const piscinaFormateada: Piscina = {
-            ...piscina,
-            fechaCreacion: piscina.fechaCreacion instanceof Date ? piscina.fechaCreacion : new Date(piscina.fechaCreacion || Date.now()),
-            ultimaLimpieza: piscina.ultimaLimpieza instanceof Date ? piscina.ultimaLimpieza : new Date(piscina.ultimaLimpieza || Date.now()),
-            horasFiltracion: piscina.horasFiltracion ?? 0
-          };
-          this.piscina.set(piscinaFormateada);
-        } else {
-          this.error.set('Piscina no encontrada');
-        }
+      next: (p: any) => {
+        this.piscina.set({
+          ...p,
+          ultimaLimpieza: aFecha(p.ultimaLimpieza),
+          nivelCloro: p.nivelCloro ?? 0,
+          pHAgua: p.pHAgua ?? 0,
+          estado: p.estado ?? 'abierta',
+        });
         this.cargando.set(false);
       },
       error: () => {
-        this.error.set('Error al cargar los detalles de la piscina');
+        this.error.set('No se ha podido cargar la información de esta piscina.');
         this.cargando.set(false);
-      }
+      },
     });
-  }
-
-  obtenerColorEstado(estado: string): string {
-    return estado === 'abierta' ? '#10b981' : '#6b7280';
-  }
-
-  necesitaMantenimiento(piscina: Piscina): boolean {
-    const piscinaData = new PiscinaData(piscina);
-    return piscinaData.necesitaMantenimiento();
-  }
-
-  formatearFecha(fecha: Date | string): string {
-    if (!fecha) return 'N/A';
-    const d = fecha instanceof Date ? fecha : new Date(fecha);
-    return d.toLocaleDateString('es-ES', { year: 'numeric', month: 'long', day: 'numeric' });
-  }
-
-  formatearNumero(num: number): string {
-    return num.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 }

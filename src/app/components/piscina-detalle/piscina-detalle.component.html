@@ -205,9 +205,8 @@
               <ul class="pd-list" role="list">
                 @for (t of tareasAbiertas(); track t.id) {
                   <li>
-                    <a class="card card-link pd-row"
-                      [routerLink]="['/tareas', t.id]"
-                      [queryParams]="esAdmin() ? null : { modo: 'ver' }">
+                    <a class="card pd-row" [class.card-link]="esAdmin()"
+                      [routerLink]="esAdmin() ? ['/tareas', t.id] : null">
                       <span class="pd-row-main">
                         <span class="pd-row-title">{{ t.descripcion }}</span>
                         <span class="pd-row-meta">
@@ -233,9 +232,8 @@
                   <ul class="pd-list" role="list">
                     @for (t of tareasCerradas(); track t.id) {
                       <li>
-                        <a class="card card-link pd-row is-done"
-                          [routerLink]="['/tareas', t.id]"
-                          [queryParams]="esAdmin() ? null : { modo: 'ver' }">
+                        <a class="card pd-row is-done" [class.card-link]="esAdmin()"
+                          [routerLink]="esAdmin() ? ['/tareas', t.id] : null">
                           <span class="pd-row-main">
                             <span class="pd-row-title">{{ t.descripcion }}</span>
                             <span class="pd-row-meta">Creada {{ formatearFecha(t.fechaCreacion) }}</span>

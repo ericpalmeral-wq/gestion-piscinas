@@ -1,184 +1,136 @@
-<div class="detalle-contenedor">
-  <div class="detalle-card">
-    <div class="detalle-header">
-      <h2>{{ soloLectura ? 'Detalle de Tarea (Facturada)' : (esEdicion ? 'Editar Tarea' : 'Nueva Tarea') }}</h2>
-      <button type="button" class="btn-cerrar" (click)="cancelar()" [disabled]="guardando">
-        ✕
-      </button>
-    </div>
+<div class="page page-narrow">
+  <app-page-header [titulo]="titulo" [volver]="volverA"
+    [volverTexto]="volverA === '/tareas' ? 'Tareas' : 'Tareas facturadas'" />
 
-    <!-- Mensaje de error -->
-    <div *ngIf="error" class="mensaje-error">
-      {{ error }}
+  @if (cargando()) {
+    <div class="card"><div class="card-body stack">
+      <div class="skeleton skeleton-line"></div>
+      <div class="skeleton skeleton-block" style="height: 96px"></div>
+      <div class="skeleton skeleton-line"></div>
+    </div></div>
+  } @else if (noEncontrada()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>No se ha encontrado la tarea.</span>
+      <a class="btn btn-sm" routerLink="/tareas">Volver a tareas</a>
     </div>
-
-    <!-- Cargando -->
-    <div *ngIf="cargando" class="cargando">
-      Cargando...
-    </div>
-
-    <!-- Formulario -->
-    <div *ngIf="!cargando" class="formulario">
-      <!-- Piscina -->
-      <div class="grupo-formulario">
-        <label for="piscina" class="etiqueta">
-          Piscina
-          <span class="requerido">*</span>
-        </label>
-        <select
-          id="piscina"
-          [(ngModel)]="tarea.piscinaId"
-          class="campo-seleccion"
-          [class.error]="enviado && !tarea.piscinaId"
-          [disabled]="guardando || soloLectura"
-        >
-          <option value="">-- Selecciona una piscina --</option>
-          <option *ngFor="let piscina of piscinas" [value]="piscina.id">
-            {{ piscina.nombre }}
-          </option>
-        </select>
-        <span *ngIf="enviado && !tarea.piscinaId" class="mensaje-validacion">
-          Este campo es obligatorio
-        </span>
+  } @else if (soloLectura) {
+    <!-- Vista de solo lectura (facturada) -->
+    <article class="card">
+      <div class="card-body stack">
+        <div class="cluster">
+          <span class="badge" [class]="CLASE_ESTADO[tarea.estado]">{{ ETIQUETA_ESTADO[tarea.estado] }}</span>
+          <span class="badge td-cap" [class]="CLASE_PRIORIDAD[tarea.prioridad]">Prioridad {{ tarea.prioridad }}</span>
+        </div>
+        <p class="td-desc">{{ tarea.descripcion }}</p>
+        <dl class="kv">
+          <div>
+            <dt>Piscina</dt>
+            <dd><a [routerLink]="['/piscinas', tarea.piscinaId]">{{ nombrePiscina(tarea.piscinaId) }}</a></dd>
+          </div>
+          <div><dt>Responsable</dt><dd>{{ tarea.responsable || '—' }}</dd></div>
+          <div><dt>Creada</dt><dd>{{ formatearFecha(tarea.fechaCreacion) }}</dd></div>
+          <div><dt>Terminada</dt><dd>{{ formatearFecha(tarea.fechaVencimiento) }}</dd></div>
+        </dl>
+        @if (tarea.resolucion) {
+          <div>
+            <span class="label">Resolución</span>
+            <p class="td-resol">{{ tarea.resolucion }}</p>
+          </div>
+        }
       </div>
-
-      <!-- Descripción -->
-      <div class="grupo-formulario">
-        <label for="descripcion" class="etiqueta">
-          Descripción
-          <span class="requerido">*</span>
-        </label>
-        <textarea
-          id="descripcion"
-          [(ngModel)]="tarea.descripcion"
-          class="campo-entrada"
-          [class.error]="enviado && !tarea.descripcion.trim()"
-          rows="4"
-          placeholder="Ingresa la descripción de la tarea"
-          [disabled]="guardando || soloLectura"
-        ></textarea>
-        <span *ngIf="enviado && !tarea.descripcion.trim()" class="mensaje-validacion">
-          Este campo es obligatorio
-        </span>
+      <div class="card-footer">
+        <button type="button" class="btn btn-danger" (click)="eliminar()">
+          <app-icon name="borrar" [size]="16" /> Eliminar
+        </button>
       </div>
-
-      <!-- Fila: Estado y Prioridad -->
-      <div class="fila-dos-columnas">
-        <!-- Estado -->
-        <div class="grupo-formulario">
-          <label for="estado" class="etiqueta">
-            Estado
-            <span class="requerido">*</span>
-          </label>
-          <select
-            id="estado"
-            [(ngModel)]="tarea.estado"
-            class="campo-seleccion"
-            [class.error]="enviado && !tarea.estado"
-            [disabled]="guardando || soloLectura"
-          >
-            <option *ngFor="let est of estados" [value]="est.valor">
-              {{ est.etiqueta }}
-            </option>
+    </article>
+  } @else {
+    <form class="card" (ngSubmit)="guardar()" novalidate autocomplete="off">
+      <div class="card-body form">
+        <div class="field">
+          <label class="label" for="td-piscina">Piscina <span class="req" aria-hidden="true">*</span></label>
+          <select id="td-piscina" class="select" name="piscina" [(ngModel)]="tarea.piscinaId"
+            [class.is-invalid]="intentado() && !tarea.piscinaId" [disabled]="guardando()">
+            <option value="">Elige una piscina…</option>
+            @for (p of piscinas(); track p.id) {
+              <option [value]="p.id">{{ p.nombre }}</option>
+            }
           </select>
-          <span *ngIf="enviado && !tarea.estado" class="mensaje-validacion">
-            Este campo es obligatorio
-          </span>
+          @if (intentado() && !tarea.piscinaId) {
+            <span class="field-error">Elige la piscina.</span>
+          }
         </div>
 
-        <!-- Prioridad -->
-        <div class="grupo-formulario">
-          <label for="prioridad" class="etiqueta">
-            Prioridad
-            <span class="requerido">*</span>
-          </label>
-          <select
-            id="prioridad"
-            [(ngModel)]="tarea.prioridad"
-            class="campo-seleccion"
-            [class.error]="enviado && !tarea.prioridad"
-            [disabled]="guardando || soloLectura"
-          >
-            <option *ngFor="let pri of prioridades" [value]="pri.valor">
-              {{ pri.etiqueta }}
-            </option>
-          </select>
-          <span *ngIf="enviado && !tarea.prioridad" class="mensaje-validacion">
-            Este campo es obligatorio
-          </span>
+        <div class="field">
+          <label class="label" for="td-desc">Qué hay que hacer <span class="req" aria-hidden="true">*</span></label>
+          <textarea id="td-desc" class="textarea" name="descripcion" rows="4" [(ngModel)]="tarea.descripcion"
+            [class.is-invalid]="intentado() && !tarea.descripcion.trim()" [disabled]="guardando()"></textarea>
+          @if (intentado() && !tarea.descripcion.trim()) {
+            <span class="field-error">Describe la tarea.</span>
+          }
         </div>
+
+        <div class="field">
+          <span class="label" id="td-estado">Estado</span>
+          <div class="segmented" role="group" aria-labelledby="td-estado">
+            @for (e of estados; track e.valor) {
+              <button type="button" [class.seg-warn]="e.valor === 'en progreso'" [class.seg-ok]="e.valor === 'completada'"
+                [attr.aria-pressed]="tarea.estado === e.valor" (click)="tarea.estado = e.valor">{{ e.etiqueta }}</button>
+            }
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label" id="td-prio">Prioridad</span>
+          <div class="segmented" role="group" aria-labelledby="td-prio">
+            @for (p of prioridades; track p) {
+              <button type="button" class="td-cap" [class.seg-bad]="p === 'alta'" [attr.aria-pressed]="tarea.prioridad === p"
+                (click)="tarea.prioridad = p">{{ p }}</button>
+            }
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label class="label" for="td-fecha">
+              {{ tarea.estado === 'completada' ? 'Terminada el' : 'Vence el' }} <span class="req" aria-hidden="true">*</span>
+            </label>
+            <input id="td-fecha" type="date" class="input" name="vence" [(ngModel)]="tarea.fechaVencimiento"
+              [class.is-invalid]="intentado() && !tarea.fechaVencimiento" [disabled]="guardando()" />
+          </div>
+          <div class="field">
+            <label class="label" for="td-resp">Responsable</label>
+            <input id="td-resp" class="input" name="responsable" [(ngModel)]="tarea.responsable" [disabled]="guardando()" />
+          </div>
+        </div>
+
+        @if (tarea.estado === 'completada' || tarea.resolucion) {
+          <div class="field">
+            <label class="label" for="td-resol">Resolución</label>
+            <textarea id="td-resol" class="textarea" name="resolucion" rows="3" [(ngModel)]="tarea.resolucion"
+              placeholder="Qué se ha hecho" [disabled]="guardando()"></textarea>
+          </div>
+        }
       </div>
 
-      <!-- Fecha de Vencimiento -->
-      <div class="grupo-formulario">
-        <label for="fechaVencimiento" class="etiqueta">
-          Fecha de Vencimiento
-          <span class="requerido">*</span>
-        </label>
-        <input
-          type="date"
-          id="fechaVencimiento"
-          [(ngModel)]="tarea.fechaVencimiento"
-          class="campo-entrada"
-          [class.error]="enviado && !tarea.fechaVencimiento"
-          [disabled]="guardando || soloLectura"
-        />
-        <span *ngIf="enviado && !tarea.fechaVencimiento" class="mensaje-validacion">
-          Este campo es obligatorio
-        </span>
+      <div class="card-footer td-actions">
+        @if (esEdicion) {
+          <button type="button" class="btn btn-danger" (click)="eliminar()" [disabled]="guardando()">
+            <app-icon name="borrar" [size]="16" /> Eliminar
+          </button>
+          <span class="td-spacer"></span>
+          @if (tarea.estado === 'completada') {
+            <button type="button" class="btn" (click)="facturar()" [disabled]="guardando()">
+              <app-icon name="euro" [size]="16" /> Facturar
+            </button>
+          }
+        }
+        <a class="btn btn-ghost" [routerLink]="volverA">Cancelar</a>
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+          {{ guardando() ? 'Guardando…' : esEdicion ? 'Guardar cambios' : 'Crear tarea' }}
+        </button>
       </div>
-
-      <!-- Responsable (opcional) -->
-      <div class="grupo-formulario">
-        <label for="responsable" class="etiqueta">
-          Responsable <span class="opcional">(Opcional)</span>
-        </label>
-        <input
-          type="text"
-          id="responsable"
-          [(ngModel)]="tarea.responsable"
-          class="campo-entrada"
-          placeholder="Nombre del responsable"
-          [disabled]="guardando || soloLectura"
-        />
-      </div>
-
-      <!-- Botones -->
-      <div class="grupo-botones">
-        <ng-container *ngIf="soloLectura; else modoEdicion">
-          <button type="button" class="btn btn-secundario" (click)="cancelar()">
-            ← Volver a Facturadas
-          </button>
-        </ng-container>
-        <ng-template #modoEdicion>
-          <button
-            type="button"
-            class="btn btn-secundario"
-            (click)="cancelar()"
-            [disabled]="guardando"
-          >
-            Cancelar
-          </button>
-          <button
-            *ngIf="esEdicion"
-            type="button"
-            class="btn btn-facturar"
-            (click)="facturarTarea()"
-            [disabled]="guardando"
-            title="Archivar como facturada"
-          >
-            🧾 Facturar
-          </button>
-          <button
-            type="button"
-            class="btn btn-primario"
-            (click)="guardarTarea()"
-            [disabled]="guardando"
-          >
-            {{ guardando ? 'Guardando...' : (esEdicion ? 'Actualizar Tarea' : 'Crear Tarea') }}
-          </button>
-        </ng-template>
-      </div>
-    </div>
-  </div>
+    </form>
+  }
 </div>

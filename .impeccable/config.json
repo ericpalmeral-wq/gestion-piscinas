@@ -11,6 +11,33 @@
         ],
         "createdAt": "2026-12-09T20:47:56.286Z",
         "reason": "agent triage: the QR <img> uses a bound [src]=qrUrl() that the static scan cannot resolve"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/assigned.html"
+        ],
+        "createdAt": "2026-12-09T20:51:12.415Z",
+        "reason": "agent triage: throwaway direction-decision sketch, not shipped app code"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/model-pick.html"
+        ],
+        "createdAt": "2026-12-09T20:51:12.459Z",
+        "reason": "agent triage: throwaway direction-decision sketch, not shipped app code"
+      },
+      {
+        "rule": "overused-font",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/canon.html"
+        ],
+        "createdAt": "2026-12-09T20:51:12.504Z",
+        "reason": "agent triage: throwaway direction-decision sketch, not shipped app code"
       }
     ]
   }

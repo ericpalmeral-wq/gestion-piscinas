@@ -1230,3 +1230,38 @@
   color: var(--ok-text);
   font-weight: var(--fw-semibold);
 }
+
+/* ---------- Filtros de listado ---------- */
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.search {
+  max-width: 520px;
+}
+.filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  align-items: center;
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--ok);
+}
+.dot.bad {
+  background: var(--bad);
+}
+.dot.warn {
+  background: var(--warn);
+}
+.dot.off {
+  background: var(--off);
+}
+.dot.brand {
+  background: var(--brand);
+}
