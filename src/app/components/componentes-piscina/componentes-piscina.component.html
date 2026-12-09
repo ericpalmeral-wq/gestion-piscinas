@@ -67,7 +67,8 @@
           </button>
           @if (puedeGestionar() && c.estado !== 'sustituido') {
             <div class="comp-actions">
-              <button type="button" class="btn btn-sm btn-ghost" (click)="abrirIntervencion(c)">
+              <button type="button" class="btn btn-sm btn-ghost" (click)="abrirIntervencion(c)"
+                [attr.aria-label]="'Registrar intervención en ' + c.nombre">
                 <app-icon name="herramienta" [size]="16" />
                 Registrar intervención
               </button>

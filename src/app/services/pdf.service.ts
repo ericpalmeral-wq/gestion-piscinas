@@ -240,10 +240,12 @@ export class PdfService {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        // Se reduce a 600 px de ancho: en el PDF ocupa ~6 cm y así el archivo no pesa megas.
+        const escala = Math.min(1, 600 / img.naturalWidth);
         const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        canvas.getContext('2d')?.drawImage(img, 0, 0);
+        canvas.width = Math.round(img.naturalWidth * escala);
+        canvas.height = Math.round(img.naturalHeight * escala);
+        canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve({ dataUrl: canvas.toDataURL('image/png'), ratio: img.naturalWidth / img.naturalHeight });
       };
       img.onerror = () => resolve(null);

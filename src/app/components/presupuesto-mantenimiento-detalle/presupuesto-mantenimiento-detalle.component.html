@@ -120,7 +120,7 @@
             <div class="pmd-precio">
               <div class="field">
                 <label class="label" for="pmd-cuota">Cuota mensual sin IVA</label>
-                <div class="input-group">
+                <div class="input-group has-suffix-long">
                   <input id="pmd-cuota" class="input tnum pmd-cuota" type="number" inputmode="decimal" min="0" step="0.01"
                     name="cuota" [(ngModel)]="p.cuotaMensual" (ngModelChange)="tocar()"
                     [attr.aria-invalid]="intentoGuardar() && !(p.cuotaMensual > 0)" />
@@ -140,7 +140,7 @@
               </div>
               <div class="field">
                 <label class="label" for="pmd-val">Validez</label>
-                <div class="input-group">
+                <div class="input-group has-suffix-long">
                   <input id="pmd-val" class="input tnum" type="number" min="1" step="1" name="validez"
                     [(ngModel)]="p.validezDias" (ngModelChange)="tocar()" />
                   <span class="input-suffix">días</span>

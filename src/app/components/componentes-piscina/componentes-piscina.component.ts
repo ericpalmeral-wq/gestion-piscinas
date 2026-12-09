@@ -278,7 +278,8 @@ export class ComponentesPiscinaComponent implements OnInit {
       descripcion: '',
       estadoResultante: c && c.estado !== 'sustituido' ? 'ok' : (c?.estado ?? 'ok'),
       coste: null,
-      proximaRevision: c?.proximaRevision ?? '',
+      // Una revisión ya vencida no sirve de propuesta: tras intervenir hay que fijar la siguiente.
+      proximaRevision: c?.proximaRevision && (diasDesde(c.proximaRevision) ?? 0) < 0 ? c.proximaRevision : '',
     };
   }
 

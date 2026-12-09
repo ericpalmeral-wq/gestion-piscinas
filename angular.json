@@ -54,6 +54,17 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "emulador": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/emulador.ts",
+                  "with": "src/environments/emulador.activo.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -66,6 +77,9 @@
             },
             "development": {
               "buildTarget": "gestipool:build:development"
+            },
+            "emulador": {
+              "buildTarget": "gestipool:build:emulador"
             }
           },
           "defaultConfiguration": "development"

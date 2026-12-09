@@ -31,11 +31,7 @@ import { formatearEuros } from '../../utils/piscina-estado';
       }
 
       @if (textos().introduccion) {
-        <p class="vm-p">
-          @for (f of frag(textos().introduccion); track $index) {
-            @if (f.falta) { <mark class="vm-falta">{{ f.texto }}</mark> } @else { {{ f.texto }} }
-          }
-        </p>
+        <p class="vm-p">@for (f of frag(textos().introduccion); track $index) {<span [class.vm-falta]="f.falta">{{ f.texto }}</span>}</p>
       }
 
       @if (servicios().length) {
@@ -43,9 +39,7 @@ import { formatearEuros } from '../../utils/piscina-estado';
         <ul class="vm-lista">
           @for (s of servicios(); track $index) {
             <li>
-              @for (f of frag(s); track $index) {
-                @if (f.falta) { <mark class="vm-falta">{{ f.texto }}</mark> } @else { {{ f.texto }} }
-              }
+              @for (f of frag(s); track $index) {<span [class.vm-falta]="f.falta">{{ f.texto }}</span>}
             </li>
           }
         </ul>
@@ -65,19 +59,11 @@ import { formatearEuros } from '../../utils/piscina-estado';
 
       @for (b of bloques(); track b.titulo) {
         <h4>{{ b.titulo }}</h4>
-        <p class="vm-p">
-          @for (f of frag(b.texto); track $index) {
-            @if (f.falta) { <mark class="vm-falta">{{ f.texto }}</mark> } @else { {{ f.texto }} }
-          }
-        </p>
+        <p class="vm-p">@for (f of frag(b.texto); track $index) {<span [class.vm-falta]="f.falta">{{ f.texto }}</span>}</p>
       }
 
       @if (textos().pie) {
-        <p class="vm-pie">
-          @for (f of frag(textos().pie); track $index) {
-            @if (f.falta) { <mark class="vm-falta">{{ f.texto }}</mark> } @else { {{ f.texto }} }
-          }
-        </p>
+        <p class="vm-pie">@for (f of frag(textos().pie); track $index) {<span [class.vm-falta]="f.falta">{{ f.texto }}</span>}</p>
       }
     </article>
   `,

@@ -11,12 +11,12 @@
     <div class="lp-cifra">
       <span class="lp-cifra-label"><i class="dot warn"></i> Pendiente de aceptar</span>
       <strong class="tnum">{{ formatearEuros(resumen().importePendiente) }}</strong>
-      <span class="muted tnum">{{ resumen().pendiente }} presupuestos</span>
+      <span class="muted tnum">{{ resumen().pendiente }} {{ resumen().pendiente === 1 ? 'presupuesto' : 'presupuestos' }}</span>
     </div>
     <div class="lp-cifra">
       <span class="lp-cifra-label"><i class="dot"></i> Aceptado</span>
       <strong class="tnum">{{ formatearEuros(resumen().importeAceptado) }}</strong>
-      <span class="muted tnum">{{ resumen().aceptado }} presupuestos</span>
+      <span class="muted tnum">{{ resumen().aceptado }} {{ resumen().aceptado === 1 ? 'presupuesto' : 'presupuestos' }}</span>
     </div>
   </div>
 }

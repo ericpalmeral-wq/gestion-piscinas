@@ -49,3 +49,9 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Emuladores de Firebase
+firestore-debug.log
+ui-debug.log
+firebase-debug.log
+.playwright-mcp/
