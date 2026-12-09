@@ -1,3 +1,18 @@
+/** Frecuencia de limpieza de una temporada. */
+export type FrecuenciaLimpieza = '1-semana' | '2-semana' | '2-mes' | '1-mes';
+
+export const FRECUENCIAS_LIMPIEZA: { valor: FrecuenciaLimpieza; etiqueta: string; corta: string; dias: number }[] = [
+  { valor: '2-semana', etiqueta: '2 veces por semana', corta: '2 / semana', dias: 4 },
+  { valor: '1-semana', etiqueta: '1 vez por semana', corta: '1 / semana', dias: 7 },
+  { valor: '2-mes', etiqueta: '2 veces al mes', corta: '2 / mes', dias: 15 },
+  { valor: '1-mes', etiqueta: '1 vez al mes', corta: '1 / mes', dias: 30 },
+];
+
+export const TIPOS_PISCINA: { valor: 'comunidad' | 'privada'; etiqueta: string }[] = [
+  { valor: 'comunidad', etiqueta: 'Comunidad' },
+  { valor: 'privada', etiqueta: 'Privada' },
+];
+
 /**
  * Interfaz que representa una Piscina en el sistema GestiPool
  */
@@ -25,6 +40,10 @@ export interface Piscina {
   clienteId?: string;
   clienteNombre?: string;
   cuota?: number;
+  /** Frecuencia de limpieza en temporada de verano */
+  frecuenciaVerano?: FrecuenciaLimpieza;
+  /** Frecuencia de limpieza en temporada de invierno */
+  frecuenciaInvierno?: FrecuenciaLimpieza;
 }
 
 /**
@@ -53,6 +72,9 @@ export class PiscinaData implements Piscina {
   tecnicosAsignados: string[];
   clienteId?: string;
   clienteNombre?: string;
+  cuota?: number;
+  frecuenciaVerano?: FrecuenciaLimpieza;
+  frecuenciaInvierno?: FrecuenciaLimpieza;
 
   constructor(data: Piscina) {
     this.id = data.id;
@@ -77,6 +99,9 @@ export class PiscinaData implements Piscina {
     this.tecnicosAsignados = data.tecnicosAsignados || [];
     this.clienteId = data.clienteId;
     this.clienteNombre = data.clienteNombre;
+    this.cuota = data.cuota;
+    this.frecuenciaVerano = data.frecuenciaVerano;
+    this.frecuenciaInvierno = data.frecuenciaInvierno;
   }
 
   /**

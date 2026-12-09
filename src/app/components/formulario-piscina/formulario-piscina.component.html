@@ -1,197 +1,191 @@
-<form (ngSubmit)="enviarFormulario()" class="formulario">
-  <div *ngIf="error()" class="alerta alerta-error">
-    {{ error() }}
-  </div>
+<form (ngSubmit)="enviarFormulario()" class="form pf" novalidate>
+  @if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" /> {{ error() }}
+    </div>
+  }
 
-  <div class="grupo-formulario">
-    <label>Nombre de la Piscina *</label>
-    <input
-      type="text"
-      name="nombre"
-      [(ngModel)]="formulario().nombre"
-      (change)="actualizarFormulario('nombre', formulario().nombre)"
-      placeholder="Ej: Piscina Principal"
-      required
-    />
-  </div>
+  <fieldset class="fieldset">
+    <legend>Identificación</legend>
+    <div class="field">
+      <label class="label" for="pf-nombre">Nombre <span class="req">*</span></label>
+      <input id="pf-nombre" name="nombre" class="input" [class.is-invalid]="intentado() && !form.nombre.trim()" [(ngModel)]="form.nombre" placeholder="Ej.: Comunidad Los Pinos" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label class="label" for="pf-ubicacion">Ubicación <span class="req">*</span></label>
+      <input id="pf-ubicacion" name="ubicacion" class="input" [class.is-invalid]="intentado() && !form.ubicacion.trim()" [(ngModel)]="form.ubicacion" placeholder="Calle, número y localidad" />
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <span class="label" id="pf-tipo-label">Tipo</span>
+        <div class="segmented" role="group" aria-labelledby="pf-tipo-label">
+          @for (t of TIPOS; track t.valor) {
+            <button type="button" [attr.aria-pressed]="form.tipo === t.valor" (click)="form.tipo = t.valor">
+              <app-icon [name]="t.valor === 'comunidad' ? 'comunidad' : 'privada'" [size]="16" /> {{ t.etiqueta }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="pf-cif">CIF / NIF</label>
+        <input id="pf-cif" name="cif" class="input" [(ngModel)]="form.cif" placeholder="Ej.: H12345678" autocapitalize="characters" />
+      </div>
+    </div>
+  </fieldset>
 
-  <div class="grupo-formulario">
-    <label>Ubicación *</label>
-    <input
-      type="text"
-      name="ubicacion"
-      [(ngModel)]="formulario().ubicacion"
-      (change)="actualizarFormulario('ubicacion', formulario().ubicacion)"
-      placeholder="Ej: Zona deportiva"
-      required
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Tipo de Piscina *</label>
-    <select
-      name="tipo"
-      [(ngModel)]="formulario().tipo"
-      (change)="actualizarFormulario('tipo', formulario().tipo)"
-      required
-    >
-      <option value="comunidad">Comunidad</option>
-      <option value="privada">Privada</option>
-    </select>
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Cuota de Mantenimiento (€)</label>
-    <input
-      type="number"
-      name="cuota"
-      [(ngModel)]="formulario().cuota"
-      (change)="actualizarFormulario('cuota', formulario().cuota)"
-      placeholder="Ej: 150"
-      min="0"
-      step="0.01"
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>CIF *</label>
-    <input
-      type="text"
-      name="cif"
-      [(ngModel)]="formulario().cif"
-      (change)="actualizarFormulario('cif', formulario().cif)"
-      placeholder="Ej: A12345678"
-      required
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Capacidad (litros) *</label>
-    <input
-      type="number"
-      name="capacidadLitros"
-      [(ngModel)]="formulario().capacidadLitros"
-      (change)="actualizarFormulario('capacidadLitros', formulario().capacidadLitros)"
-      placeholder="Ej: 500000"
-      min="0"
-      required
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Profundidad Máxima (metros)</label>
-    <input
-      type="number"
-      name="profundidadMaxima"
-      [(ngModel)]="formulario().profundidadMaxima"
-      (change)="actualizarFormulario('profundidadMaxima', formulario().profundidadMaxima)"
-      placeholder="Ej: 2.5"
-      min="0"
-      step="0.1"
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Consumo Semanal (litros)</label>
-    <input
-      type="number"
-      name="consumoSemanal"
-      [(ngModel)]="formulario().consumoSemanal"
-      (change)="actualizarFormulario('consumoSemanal', formulario().consumoSemanal)"
-      placeholder="Ej: 50000"
-      min="0"
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Horas de Filtración</label>
-    <input
-      type="number"
-      name="horasFiltracion"
-      [(ngModel)]="formulario().horasFiltracion"
-      (change)="actualizarFormulario('horasFiltracion', formulario().horasFiltracion)"
-      placeholder="Ej: 8"
-      min="0"
-      step="0.5"
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Fecha de Apertura</label>
-    <input
-      type="date"
-      name="fechaApertura"
-      [ngModel]="formulario().fechaApertura"
-      (ngModelChange)="actualizarFormulario('fechaApertura', $event)"
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Fecha de Cierre</label>
-    <input
-      type="date"
-      name="fechaCierre"
-      [ngModel]="formulario().fechaCierre"
-      (ngModelChange)="actualizarFormulario('fechaCierre', $event)"
-    />
-  </div>
-
-  <div class="grupo-formulario">
-    <label>Observaciones</label>
-    <textarea
-      name="observaciones"
-      [(ngModel)]="formulario().observaciones"
-      (change)="actualizarFormulario('observaciones', formulario().observaciones)"
-      placeholder="Notas adicionales..."
-      rows="4"
-    ></textarea>
-  </div>
-
-  <!-- Selección de Cliente -->
-  <div class="grupo-formulario">
-    <label>Asignar Cliente</label>
-    <select
-      name="clienteId"
-      [(ngModel)]="clienteSeleccionado"
-      (ngModelChange)="clienteSeleccionado.set($event)"
-    >
-      <option value="">-- Sin cliente asignado --</option>
-      @for (cliente of clientes(); track cliente.uid) {
-        <option [value]="cliente.uid">{{ cliente.nombre }} ({{ cliente.email }})</option>
-      }
-    </select>
-    @if (clientes().length === 0) {
-      <p class="sin-clientes">No hay clientes disponibles</p>
-    }
-  </div>
-
-  <!-- Selección de Técnicos -->
-  <div class="grupo-formulario">
-    <label>Asignar Técnicos</label>
-    <div class="tecnico-selector">
-      @if (tecnicos().length > 0) {
-        <div class="lista-tecnicos">
-          @for (tecnico of tecnicos(); track tecnico.uid) {
-            <label class="checkbox-tecnico">
-              <input
-                type="checkbox"
-                [checked]="esTecnicoSeleccionado(tecnico.uid)"
-                (change)="toggleTecnico(tecnico.uid)"
-              />
-              <span>{{ tecnico.nombre }}</span>
-            </label>
+  <fieldset class="fieldset">
+    <legend>Mantenimiento</legend>
+    <div class="season-fields">
+      <div class="field season-field">
+        <label class="label" for="pf-verano"><app-icon name="sol" [size]="16" /> Limpieza en verano</label>
+        <select id="pf-verano" name="frecuenciaVerano" class="select" [(ngModel)]="form.frecuenciaVerano">
+          @for (f of FRECUENCIAS; track f.valor) {
+            <option [value]="f.valor">{{ f.etiqueta }}</option>
+          }
+        </select>
+      </div>
+      <div class="field season-field">
+        <label class="label" for="pf-invierno"><app-icon name="copo" [size]="16" /> Limpieza en invierno</label>
+        <select id="pf-invierno" name="frecuenciaInvierno" class="select" [(ngModel)]="form.frecuenciaInvierno">
+          @for (f of FRECUENCIAS; track f.valor) {
+            <option [value]="f.valor">{{ f.etiqueta }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="pf-cuota">Cuota mensual</label>
+        <div class="input-group">
+          <input id="pf-cuota" name="cuota" type="number" inputmode="decimal" class="input" [(ngModel)]="form.cuota" min="0" step="0.01" />
+          <span class="input-suffix">€ / mes</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="pf-cliente">Cliente</label>
+        <select id="pf-cliente" name="clienteId" class="select" [(ngModel)]="clienteSeleccionado">
+          <option value="">Sin cliente asignado</option>
+          @for (c of clientes(); track c.uid) {
+            <option [value]="c.uid">{{ c.nombre }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Técnicos</span>
+      @if (tecnicos().length) {
+        <div class="cluster">
+          @for (t of tecnicos(); track t.uid) {
+            <button type="button" class="chip" [attr.aria-pressed]="tecnicosSeleccionados().includes(t.uid)" (click)="toggleTecnico(t.uid)">
+              @if (tecnicosSeleccionados().includes(t.uid)) {
+                <app-icon name="check" [size]="14" />
+              }
+              {{ t.nombre }}
+            </button>
           }
         </div>
       } @else {
-        <p class="sin-tecnicos">No hay técnicos disponibles</p>
+        <p class="hint">No hay técnicos activos. Créalos en Usuarios.</p>
       }
     </div>
+  </fieldset>
+
+  <fieldset class="fieldset">
+    <legend>Vaso y consumos</legend>
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="pf-cap">Capacidad</label>
+        <div class="input-group">
+          <input id="pf-cap" name="capacidadLitros" type="number" inputmode="numeric" class="input" [(ngModel)]="form.capacidadLitros" min="0" />
+          <span class="input-suffix">litros</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="pf-prof">Profundidad máxima</label>
+        <div class="input-group">
+          <input id="pf-prof" name="profundidadMaxima" type="number" inputmode="decimal" class="input" [(ngModel)]="form.profundidadMaxima" min="0" step="0.1" />
+          <span class="input-suffix">m</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="pf-filt">Filtración</label>
+        <div class="input-group">
+          <input id="pf-filt" name="horasFiltracion" type="number" inputmode="decimal" class="input" [(ngModel)]="form.horasFiltracion" min="0" step="0.5" />
+          <span class="input-suffix">h / día</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="pf-cons">Consumo semanal</label>
+        <div class="input-group">
+          <input id="pf-cons" name="consumoSemanal" type="number" inputmode="decimal" class="input" [(ngModel)]="form.consumoSemanal" min="0" />
+          <span class="input-suffix">litros</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="pf-algibon">Algibón</label>
+        <div class="input-group">
+          <input id="pf-algibon" name="algibonL" type="number" inputmode="decimal" class="input" [(ngModel)]="form.algibonL" min="0" step="0.1" />
+          <span class="input-suffix">litros</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="pf-bajaph">Baja pH</label>
+        <div class="input-group">
+          <input id="pf-bajaph" name="bajaPHL" type="number" inputmode="decimal" class="input" [(ngModel)]="form.bajaPHL" min="0" step="0.1" />
+          <span class="input-suffix">litros</span>
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  @if (editando) {
+    <fieldset class="fieldset">
+      <legend>Agua y limpieza</legend>
+      <div class="form-grid">
+        <div class="field">
+          <label class="label" for="pf-ph">pH</label>
+          <input id="pf-ph" name="pHAgua" type="number" inputmode="decimal" class="input" [(ngModel)]="form.pHAgua" min="0" max="14" step="0.1" />
+          <span class="hint">Ideal entre 7,2 y 7,8</span>
+        </div>
+        <div class="field">
+          <label class="label" for="pf-cloro">Cloro libre</label>
+          <div class="input-group">
+            <input id="pf-cloro" name="nivelCloro" type="number" inputmode="decimal" class="input" [(ngModel)]="form.nivelCloro" min="0" step="0.1" />
+            <span class="input-suffix">ppm</span>
+          </div>
+          <span class="hint">Ideal entre 0,5 y 3</span>
+        </div>
+        <div class="field">
+          <label class="label" for="pf-limpieza">Última limpieza</label>
+          <input id="pf-limpieza" name="ultimaLimpieza" type="date" class="input" [(ngModel)]="ultimaLimpiezaInput" />
+        </div>
+      </div>
+    </fieldset>
+  }
+
+  <fieldset class="fieldset">
+    <legend>Temporada de baño</legend>
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="pf-apertura">Apertura</label>
+        <input id="pf-apertura" name="fechaApertura" type="date" class="input" [(ngModel)]="form.fechaApertura" />
+      </div>
+      <div class="field">
+        <label class="label" for="pf-cierre">Cierre</label>
+        <input id="pf-cierre" name="fechaCierre" type="date" class="input" [(ngModel)]="form.fechaCierre" />
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="field">
+    <label class="label" for="pf-obs">Observaciones</label>
+    <textarea id="pf-obs" name="observaciones" class="textarea" rows="3" [(ngModel)]="form.observaciones" placeholder="Notas internas: acceso, llaves, horarios…"></textarea>
   </div>
 
-  <div class="botones">
-    <button type="submit" class="btn-enviar" [disabled]="guardando()">
-      {{ guardando() ? 'Guardando...' : '✓ Guardar Piscina' }}
+  <div class="pf-actions">
+    <button type="button" class="btn" (click)="cancelar.emit()" [disabled]="guardando()">Cancelar</button>
+    <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+      {{ guardando() ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear piscina' }}
     </button>
   </div>
 </form>
-

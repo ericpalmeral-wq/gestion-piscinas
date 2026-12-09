@@ -1,166 +1,141 @@
-<nav class="navbar">
-  <div class="navbar-container">
-    <!-- Logo/Brand -->
-    <div class="navbar-brand">
-      <a routerLink="/" class="brand-logo">
-        <img src="assets/images/logo.png" alt="GestiPool Logo" class="logo-img">
+<!-- Escritorio: barra lateral -->
+<aside class="rail" aria-label="Navegación principal">
+  <a routerLink="/" class="brand" aria-label="GestiPool, inicio">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <span class="brand-name">GestiPool</span>
+  </a>
 
+  <nav class="rail-nav">
+    @for (item of principal(); track item.ruta) {
+      <a
+        class="rail-link"
+        [routerLink]="item.ruta"
+        routerLinkActive="is-active"
+        [routerLinkActiveOptions]="{ exact: !!item.exacto }"
+        ariaCurrentWhenActive="page"
+      >
+        <app-icon [name]="item.icono" />
+        <span>{{ item.texto }}</span>
       </a>
-    </div>
+    }
 
-    <!-- Toggle Menu (Mobile) -->
-    <button class="menu-toggle" (click)="toggleMenu()" [class.activo]="menuAbierto">
-      <span></span>
-      <span></span>
-      <span></span>
+    @if (secundaria().length) {
+      <div class="rail-sep"></div>
+      @for (item of secundaria(); track item.ruta) {
+        <a class="rail-link" [routerLink]="item.ruta" routerLinkActive="is-active" ariaCurrentWhenActive="page">
+          <app-icon [name]="item.icono" />
+          <span>{{ item.texto }}</span>
+        </a>
+      }
+    }
+
+    @if (administracion().length) {
+      <p class="rail-group">Administración</p>
+      @for (item of administracion(); track item.ruta) {
+        <a class="rail-link" [routerLink]="item.ruta" routerLinkActive="is-active" ariaCurrentWhenActive="page">
+          <app-icon [name]="item.icono" />
+          <span>{{ item.texto }}</span>
+        </a>
+      }
+    }
+  </nav>
+
+  <div class="rail-user">
+    <button
+      type="button"
+      class="user-btn"
+      (click)="menuUsuarioAbierto.set(!menuUsuarioAbierto())"
+      [attr.aria-expanded]="menuUsuarioAbierto()"
+      aria-controls="menu-usuario"
+    >
+      <span class="avatar">{{ iniciales() }}</span>
+      <span class="user-text">
+        <strong>{{ nombre() }}</strong>
+        <small>{{ rol() }}</small>
+      </span>
+      <app-icon name="chevron-abajo" [size]="16" />
     </button>
-
-    <!-- Menu -->
-    <ul class="nav-menu" [class.activo]="menuAbierto">
-      <li class="nav-item">
-        <a
-          routerLink="/"
-          routerLinkActive="activo"
-          [routerLinkActiveOptions]="{ exact: true }"
-          class="nav-link"
-          (click)="cerrarMenu()"
-        >
-          🏠 Inicio
+    @if (menuUsuarioAbierto()) {
+      <div class="user-menu" id="menu-usuario" role="menu">
+        <a routerLink="/perfil" class="user-menu-item" role="menuitem">
+          <app-icon name="usuario" [size]="18" /> Mi perfil
         </a>
-      </li>
-      <li class="nav-item" *ngIf="esAdmin()">
-        <a
-          routerLink="/piscinas"
-          routerLinkActive="activo"
-          class="nav-link"
-          (click)="cerrarMenu()"
-        >
-          🏊 Piscinas
-        </a>
-      </li>
-      <li class="nav-item" *ngIf="esAdmin()">
-        <a
-          routerLink="/informes"
-          routerLinkActive="activo"
-          class="nav-link"
-          (click)="cerrarMenu()"
-        >
-          📊 Informes
-        </a>
-      </li>
-      <li class="nav-item" *ngIf="esAdmin()">
-        <a
-          routerLink="/presupuestos"
-          routerLinkActive="activo"
-          class="nav-link"
-          (click)="cerrarMenu()"
-        >
-          💰 Presupuestos
-        </a>
-      </li>
-      <li class="nav-item nav-dropdown" *ngIf="esAdmin()">
-        <button class="nav-link dropdown-toggle" (click)="toggleMenuTareas()">
-          ✓ Tareas
-          <span class="dropdown-icon" [class.activo]="menuTareasAbierto()">▼</span>
+        <button type="button" class="user-menu-item" role="menuitem" (click)="logout()">
+          <app-icon name="salir" [size]="18" /> Cerrar sesión
         </button>
-        <ul class="dropdown-menu" [class.activo]="menuTareasAbierto()">
-          <li class="dropdown-item">
-            <a
-              routerLink="/tareas"
-              routerLinkActive="activo"
-              [routerLinkActiveOptions]="{ exact: true }"
-              class="dropdown-link"
-              (click)="cerrarMenu()"
-            >
-              ✓ Activas
-            </a>
-          </li>
-          <li class="dropdown-item">
-            <a
-              routerLink="/tareas-facturadas"
-              routerLinkActive="activo"
-              class="dropdown-link"
-              (click)="cerrarMenu()"
-            >
-              🧾 Facturadas
-            </a>
-          </li>
-        </ul>
-      </li>
-      <li class="nav-item" *ngIf="esAdmin()">
-        <a
-          routerLink="/libros"
-          routerLinkActive="activo"
-          class="nav-link"
-          (click)="cerrarMenu()"
-        >
-          📚 Libros
-        </a>
-      </li>
-
-      <!-- Menu Admin (Desplegable) -->
-      <li class="nav-item nav-dropdown" *ngIf="puedeVerAdmin()">
-        <button class="nav-link dropdown-toggle" (click)="toggleMenuAdmin()">
-          ⚙️ Admin
-          <span class="dropdown-icon" [class.activo]="menuAdminAbierto()">▼</span>
-        </button>
-        <ul class="dropdown-menu" [class.activo]="menuAdminAbierto()">
-          <li class="dropdown-item">
-            <a
-              routerLink="/usuarios"
-              routerLinkActive="activo"
-              class="dropdown-link"
-              (click)="cerrarMenu()"
-            >
-              👥 Usuarios
-            </a>
-          </li>
-          <li class="dropdown-item">
-            <a
-              routerLink="/ajustes"
-              routerLinkActive="activo"
-              class="dropdown-link"
-              (click)="cerrarMenu()"
-            >
-              🔧 Ajustes
-            </a>
-          </li>
-        </ul>
-      </li>
-
-      <!-- Menu Usuario (Desplegable) -->
-      <li class="nav-item nav-dropdown usuario-dropdown" *ngIf="usuarioActual()">
-        <button class="nav-link dropdown-toggle usuario-btn" (click)="toggleMenuUsuario()">
-          <span class="rol-badge" [style.backgroundColor]="obtenerColorRol()">
-            {{ usuarioActual()!.rol.charAt(0).toUpperCase() }}
-          </span>
-          {{ obtenerNombreUsuario() }}
-          <span class="dropdown-icon" [class.activo]="menuUsuarioAbierto()">▼</span>
-        </button>
-        <ul class="dropdown-menu" [class.activo]="menuUsuarioAbierto()">
-          <li class="dropdown-item usuario-info">
-            <div class="usuario-detalle">
-              <p class="usuario-nombre">{{ usuarioActual()!.nombre }}</p>
-              <p class="usuario-email">{{ usuarioActual()!.email }}</p>
-              <p class="usuario-rol">{{ usuarioActual()!.rol }}</p>
-            </div>
-          </li>
-          <li class="dropdown-item">
-            <a
-              routerLink="/perfil"
-              class="dropdown-link"
-              (click)="cerrarMenu()"
-            >
-              ✏️ Mi perfil
-            </a>
-          </li>
-          <li class="dropdown-item">
-            <button class="dropdown-link logout-btn" (click)="logout()">
-              🚪 Cerrar Sesión
-            </button>
-          </li>
-        </ul>
-      </li>
-    </ul>
+      </div>
+    }
   </div>
+</aside>
+
+<!-- Móvil: cabecera -->
+<header class="topbar">
+  <a routerLink="/" class="brand" aria-label="GestiPool, inicio">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <span class="brand-name">GestiPool</span>
+  </a>
+  <a routerLink="/perfil" class="avatar avatar-link" [attr.aria-label]="'Mi perfil: ' + nombre()">{{ iniciales() }}</a>
+</header>
+
+<!-- Móvil: barra inferior -->
+<nav class="bottombar" aria-label="Navegación principal">
+  @for (item of principal(); track item.ruta) {
+    <a
+      class="bottom-link"
+      [routerLink]="item.ruta"
+      routerLinkActive="is-active"
+      [routerLinkActiveOptions]="{ exact: !!item.exacto }"
+      ariaCurrentWhenActive="page"
+    >
+      <app-icon [name]="item.icono" [size]="22" />
+      <span>{{ item.texto }}</span>
+    </a>
+  }
+  @if (hayMas()) {
+    <button
+      type="button"
+      class="bottom-link"
+      [class.is-active]="hojaAbierta()"
+      (click)="hojaAbierta.set(!hojaAbierta())"
+      [attr.aria-expanded]="hojaAbierta()"
+      aria-controls="hoja-mas"
+    >
+      <app-icon name="menu" [size]="22" />
+      <span>Más</span>
+    </button>
+  } @else {
+    <button type="button" class="bottom-link" (click)="logout()">
+      <app-icon name="salir" [size]="22" />
+      <span>Salir</span>
+    </button>
+  }
 </nav>
+
+@if (hojaAbierta()) {
+  <div class="sheet-backdrop" (click)="hojaAbierta.set(false)"></div>
+  <div class="sheet" id="hoja-mas" role="dialog" aria-label="Más opciones">
+    <span class="sheet-grip" aria-hidden="true"></span>
+    <div class="sheet-grid">
+      @for (item of secundaria(); track item.ruta) {
+        <a class="sheet-item" [routerLink]="item.ruta">
+          <span class="sheet-icon"><app-icon [name]="item.icono" [size]="22" /></span>
+          {{ item.texto }}
+        </a>
+      }
+      @for (item of administracion(); track item.ruta) {
+        <a class="sheet-item" [routerLink]="item.ruta">
+          <span class="sheet-icon"><app-icon [name]="item.icono" [size]="22" /></span>
+          {{ item.texto }}
+        </a>
+      }
+      <a class="sheet-item" routerLink="/perfil">
+        <span class="sheet-icon"><app-icon name="usuario" [size]="22" /></span>
+        Mi perfil
+      </a>
+      <button type="button" class="sheet-item" (click)="logout()">
+        <span class="sheet-icon"><app-icon name="salir" [size]="22" /></span>
+        Cerrar sesión
+      </button>
+    </div>
+  </div>
+}

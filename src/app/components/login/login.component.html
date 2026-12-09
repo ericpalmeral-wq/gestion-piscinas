@@ -1,73 +1,81 @@
-<div class="contenedor-login">
-  <div class="login-box">
-    <!-- Logo -->
-    <div class="logo-section">
-      <img src="assets/images/logo-ejl.png" alt="EJL Piscinas" class="logo-img" />
-      <p>Gestión Inteligente de Piscinas</p>
-    </div>
-
-    <!-- Formulario -->
-    <form (ngSubmit)="login()" class="formulario">
-      <!-- Error message -->
-      @if (error()) {
-        <div class="alerta-error">
-          {{ error() }}
-        </div>
+<div class="login">
+  <section class="login-art" aria-hidden="true">
+    <div class="art-mosaic">
+      @for (t of teselas; track $index) {
+        <i [class]="t" [style.--i]="$index"></i>
       }
+    </div>
+    <div class="art-text">
+      <span class="brand-mark"><i></i><i></i><i></i><i></i></span>
+      <p class="art-name">GestiPool</p>
+      <p class="art-claim">Piscinas, tareas, informes y presupuestos en un solo sitio.</p>
+    </div>
+  </section>
 
-      <!-- Email -->
-      <div class="grupo-formulario">
-        <label for="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          [(ngModel)]="email"
-          name="email"
-          placeholder="tu@email.com"
-          [disabled]="cargando()"
-          required
-        />
+  <section class="login-panel">
+    <div class="login-box">
+      <img src="assets/images/logo-ejl.png" alt="EJL Piscinas" class="logo" />
+      <div class="login-titles">
+        <h1>Inicia sesión</h1>
+        <p class="muted">Accede con el email y la contraseña de tu cuenta.</p>
       </div>
 
-      <!-- Contraseña -->
-      <div class="grupo-formulario">
-        <label for="password">Contraseña</label>
-        <div class="password-contenedor">
+      <form (ngSubmit)="login()" class="form" novalidate>
+        @if (error()) {
+          <div class="notice notice-bad" role="alert">
+            <app-icon name="aviso" [size]="18" />
+            <span>{{ error() }}</span>
+          </div>
+        }
+
+        <div class="field">
+          <label class="label" for="email">Email</label>
           <input
-            id="password"
-            [type]="mostrarPassword() ? 'text' : 'password'"
-            [(ngModel)]="password"
-            name="password"
-            placeholder="••••••••"
+            id="email"
+            class="input"
+            type="email"
+            [(ngModel)]="email"
+            name="email"
+            placeholder="tu@email.com"
+            autocomplete="email"
+            inputmode="email"
             [disabled]="cargando()"
-            (keypress)="onKeyPress($event)"
             required
           />
-          <button
-            type="button"
-            class="btn-mostrar-password"
-            (click)="toggleMostrarPassword()"
-            [disabled]="cargando()"
-            title="Mostrar/Ocultar contraseña"
-          >
-            {{ mostrarPassword() ? '👁️' : '👁️‍🗨️' }}
-          </button>
         </div>
-      </div>
 
-      <!-- Botón Login -->
-      <button
-        type="submit"
-        class="btn-login"
-        [disabled]="cargando()"
-      >
-        {{ cargando() ? 'Iniciando sesión...' : 'Iniciar Sesión' }}
-      </button>
-    </form>
+        <div class="field">
+          <label class="label" for="password">Contraseña</label>
+          <div class="input-group">
+            <input
+              id="password"
+              class="input"
+              [type]="mostrarPassword() ? 'text' : 'password'"
+              [(ngModel)]="password"
+              name="password"
+              autocomplete="current-password"
+              [disabled]="cargando()"
+              required
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon btn-sm toggle-pass"
+              (click)="toggleMostrarPassword()"
+              [disabled]="cargando()"
+              [attr.aria-label]="mostrarPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+              [attr.aria-pressed]="mostrarPassword()"
+            >
+              <app-icon [name]="mostrarPassword() ? 'candado' : 'ver'" [size]="18" />
+            </button>
+          </div>
+        </div>
 
-    <!-- Footer -->
-    <div class="footer">
-      <p>¿Necesitas acceso? Contacta al administrador</p>
+        <button type="submit" class="btn btn-primary btn-block" [disabled]="cargando()">
+          {{ cargando() ? 'Entrando…' : 'Entrar' }}
+        </button>
+      </form>
+
+      <p class="help text-sm muted">¿No tienes acceso? Pídeselo al administrador.</p>
     </div>
-  </div>
+  </section>
 </div>

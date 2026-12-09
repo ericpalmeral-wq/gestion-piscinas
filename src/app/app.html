@@ -1,4 +1,13 @@
-<app-navbar *ngIf="mostrarNavbar()"></app-navbar>
-<router-outlet></router-outlet>
-<app-footer *ngIf="mostrarNavbar()"></app-footer>
-<app-cookie-consent></app-cookie-consent>
+@if (mostrarNavbar()) {
+  <div class="shell">
+    <app-navbar />
+    <main class="shell-main" id="contenido">
+      <router-outlet />
+    </main>
+  </div>
+} @else {
+  <router-outlet />
+}
+<app-toasts />
+<app-confirm-dialog />
+<app-cookie-consent />

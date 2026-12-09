@@ -1,16 +1,18 @@
-import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
-import { signal } from '@angular/core';
+import { IconComponent } from '../../shared/ui/icon.component';
+
+/** Patrón fijo de teselas para el panel decorativo (determinista, sin aleatoriedad). */
+const PATRON = ['', 'a', '', 'c', 'a', '', '', 'b', 'c', '', 'a', '', '', 'c', '', 'a', 'b', ''];
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule, IconComponent],
   templateUrl: './login.component.html',
-  styleUrls: ['./login.component.css']
+  styleUrls: ['./login.component.css'],
 })
 export class LoginComponent {
   private authService = inject(AuthService);
@@ -22,8 +24,10 @@ export class LoginComponent {
   error = signal<string>('');
   mostrarPassword = signal<boolean>(false);
 
+  readonly teselas = Array.from({ length: 360 }, (_, i) => PATRON[(i * 7 + Math.floor(i / 17)) % PATRON.length]);
+
   async login(): Promise<void> {
-    if (!this.validarFormulario()) {
+    if (this.cargando() || !this.validarFormulario()) {
       return;
     }
 
@@ -32,16 +36,17 @@ export class LoginComponent {
 
     try {
       await this.authService.login(this.email, this.password);
-      this.router.navigate(['/piscinas']);
+      this.router.navigate(['/']);
     } catch (err: any) {
-      if (err.message.includes('user-not-found')) {
-        this.error.set('Usuario no encontrado');
-      } else if (err.message.includes('wrong-password')) {
-        this.error.set('Contraseña incorrecta');
-      } else if (err.message.includes('invalid-credential')) {
-        this.error.set('Email o contraseña incorrectos');
+      const msg: string = err?.message || '';
+      if (msg.includes('user-not-found')) {
+        this.error.set('No existe ninguna cuenta con ese email.');
+      } else if (msg.includes('wrong-password') || msg.includes('invalid-credential')) {
+        this.error.set('El email o la contraseña no son correctos.');
+      } else if (msg.includes('too-many-requests')) {
+        this.error.set('Demasiados intentos. Espera unos minutos y vuelve a probar.');
       } else {
-        this.error.set(err.message || 'Error al iniciar sesión');
+        this.error.set(msg || 'No se pudo iniciar sesión. Inténtalo de nuevo.');
       }
     } finally {
       this.cargando.set(false);
@@ -50,40 +55,29 @@ export class LoginComponent {
 
   validarFormulario(): boolean {
     if (!this.email || !this.email.trim()) {
-      this.error.set('El email es requerido');
+      this.error.set('Escribe tu email.');
       return false;
     }
-
     if (!this.esEmailValido(this.email)) {
-      this.error.set('Ingresa un email válido');
+      this.error.set('Ese email no parece válido.');
       return false;
     }
-
     if (!this.password || !this.password.trim()) {
-      this.error.set('La contraseña es requerida');
+      this.error.set('Escribe tu contraseña.');
       return false;
     }
-
     if (this.password.length < 6) {
-      this.error.set('La contraseña debe tener al menos 6 caracteres');
+      this.error.set('La contraseña tiene al menos 6 caracteres.');
       return false;
     }
-
     return true;
   }
 
   esEmailValido(email: string): boolean {
-    const expresion = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return expresion.test(email);
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   }
 
   toggleMostrarPassword(): void {
-    this.mostrarPassword.update(v => !v);
-  }
-
-  onKeyPress(event: KeyboardEvent): void {
-    if (event.key === 'Enter') {
-      this.login();
-    }
+    this.mostrarPassword.update((v) => !v);
   }
 }

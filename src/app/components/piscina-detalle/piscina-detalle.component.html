@@ -1,630 +1,530 @@
-<div class="contenedor">
-  <div class="encabezado">
-    <div class="titulo-grupo">
-      <a [routerLink]="esCliente() ? '/' : '/piscinas'" class="btn-volver">← Volver</a>
-      <h1>Detalles de la Piscina</h1>
-    </div>
-    <div class="botones-accion" *ngIf="!editando() && !cargando()">
-      <button *ngIf="puedeEditar()" class="btn-editar-principal" (click)="iniciarEdicion()">✏️ Editar</button>
-      <a *ngIf="usuarioActual()?.rol === 'administrador' || usuarioActual()?.rol === 'tecnico' || usuarioActual()?.rol === 'cliente'" 
-         [routerLink]="['/libros', piscina()?.id]" 
-         class="btn-libro">📚 Libro de Registro</a>
-    </div>
-  </div>
-
-  <div *ngIf="error()" class="alerta alerta-error">
-    {{ error() }}
-  </div>
-
-  <div *ngIf="suceso()" class="alerta alerta-exito">
-    {{ suceso() }}
-  </div>
-
-  <div *ngIf="cargando()" class="cargando">
-    Cargando detalles...
-  </div>
-
-  <div *ngIf="!cargando() && piscina()" class="tarjeta-principal">
-    <div class="encabezado-principal" *ngIf="!editando()">
-      <div class="info-principal">
-        <h2>{{ piscina()!.nombre }}</h2>
-        <p class="ubicacion">📍 {{ piscina()!.ubicacion }}</p>
+<div class="page">
+  @if (cargando()) {
+    <div class="stack" aria-busy="true">
+      <div class="skeleton skeleton-line" style="width: 120px"></div>
+      <div class="skeleton skeleton-line" style="width: 280px; height: 32px"></div>
+      <div class="pd-grid">
+        <div class="card"><div class="skeleton skeleton-block" style="height: 220px"></div></div>
+        <div class="card"><div class="skeleton skeleton-block" style="height: 220px"></div></div>
       </div>
-      <div class="qr-contenedor" *ngIf="qrUrl() && usuarioActual()?.rol === 'administrador'">
-        <img [src]="qrUrl()" alt="Código QR de la piscina" class="qr-codigo"
-          [title]="'Click para descargar PDF del QR'"
-          (click)="descargarQRPDF()"
-          style="cursor: pointer;">
+    </div>
+  } @else if (error() || !piscina()) {
+    <div class="card">
+      <app-empty-state icono="alerta" titulo="Piscina no disponible" [texto]="error() ?? ''">
+        <a class="btn" [routerLink]="esCliente() ? '/' : '/piscinas'">
+          <app-icon name="chevron-izq" [size]="18" /> Volver
+        </a>
+      </app-empty-state>
+    </div>
+  } @else {
+    @let p = piscina()!;
+
+    <app-page-header
+      [titulo]="p.nombre"
+      [subtitulo]="p.ubicacion"
+      [volver]="esCliente() ? '/' : '/piscinas'"
+      [volverTexto]="esCliente() ? 'Inicio' : 'Piscinas'"
+    >
+      <div ph-meta class="pd-meta">
+        <span class="pd-status" [class]="'is-' + estado()">
+          <span class="pd-status-tile" aria-hidden="true"></span>
+          {{ ETIQUETA_TESELA[estado()] }}
+        </span>
+        <span class="badge badge-outline">
+          <app-icon [name]="p.tipo === 'privada' ? 'privada' : 'comunidad'" [size]="14" />
+          {{ p.tipo === 'privada' ? 'Privada' : 'Comunidad' }}
+        </span>
+        @if (esAdmin()) {
+          <button
+            type="button"
+            class="badge pd-estado-btn"
+            [class.badge-ok]="p.estado === 'abierta'"
+            [class.badge-off]="p.estado === 'cerrada'"
+            (click)="cambiarEstado()"
+            [attr.aria-label]="'Estado: ' + p.estado + '. Pulsa para cambiarlo'"
+          >
+            {{ p.estado === 'abierta' ? 'Abierta' : 'Cerrada' }}
+            <app-icon name="chevron-abajo" [size]="12" />
+          </button>
+        } @else {
+          <span class="badge" [class.badge-ok]="p.estado === 'abierta'" [class.badge-off]="p.estado === 'cerrada'">
+            {{ p.estado === 'abierta' ? 'Abierta' : 'Cerrada' }}
+          </span>
+        }
       </div>
-      <div class="badges">
-        <button *ngIf="puedeEditar(); else estadoBadge"
-          class="badge estado badge-clickeable"
-          [style.backgroundColor]="obtenerColorEstado(piscina()!.estado)"
-          (click)="cambiarEstado()"
-          title="Click para cambiar estado">
-          {{ piscina()!.estado }}
+
+      @if (rol() !== 'invitado') {
+        <a class="btn" [routerLink]="['/libros', p.id]">
+          <app-icon name="libro" [size]="18" />
+          Libro de registro
+        </a>
+      }
+      @if (esAdmin()) {
+        <button type="button" class="btn btn-icon" (click)="modalQR.set(true)" aria-label="Código QR público">
+          <app-icon name="qr" [size]="18" />
         </button>
-        <ng-template #estadoBadge>
-          <span class="badge estado" [style.backgroundColor]="obtenerColorEstado(piscina()!.estado)">
-            {{ piscina()!.estado }}
-          </span>
-        </ng-template>
-      </div>
+        <button type="button" class="btn btn-primary" (click)="modalEdicion.set(true)">
+          <app-icon name="editar" [size]="18" />
+          Editar
+        </button>
+      }
+    </app-page-header>
+
+    <div class="tabs pd-tabs" role="tablist" aria-label="Secciones de la piscina">
+      @for (t of pestanasVisibles(); track t.id) {
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          [attr.aria-selected]="pestana() === t.id"
+          [attr.aria-controls]="'panel-' + t.id"
+          [id]="'tab-' + t.id"
+          (click)="cambiarPestana(t.id)"
+        >
+          {{ t.etiqueta }}
+          @if (t.contador) {
+            <span class="count">{{ t.contador }}</span>
+          }
+        </button>
+      }
     </div>
 
-    <div class="encabezado-edicion" *ngIf="editando() && puedeEditar()">
-      <div class="info-principal">
-        <div class="campo-edicion">
-          <label for="nombre">Nombre:</label>
-          <input type="text" id="nombre" [(ngModel)]="piscinaEditada()!.nombre" name="nombre" class="input-edicion">
-        </div>
-        <div class="campo-edicion">
-          <label for="ubicacion">Ubicación:</label>
-          <input type="text" id="ubicacion" [(ngModel)]="piscinaEditada()!.ubicacion" name="ubicacion"
-            class="input-edicion">
-        </div>
-      </div>
-    </div>
-
-    <!-- Pestañas: Detalles, Técnico, Presupuestos, Informes, Tareas -->
-    <div class="tabs-contenedor">
-      <div class="tabs-nav" *ngIf="!editando()">
-        <button class="tab-btn" [class.tab-activo]="tabActivo() === 'detalles'" (click)="tabActivo.set('detalles')">📋 Detalles</button>
-        <button class="tab-btn" [class.tab-activo]="tabActivo() === 'tecnico'" (click)="tabActivo.set('tecnico')">👷 Técnico</button>
-        <button class="tab-btn" *ngIf="usuarioActual()?.rol !== 'tecnico'" [class.tab-activo]="tabActivo() === 'presupuestos'" (click)="tabActivo.set('presupuestos')">💸 Presupuestos</button>
-        <button class="tab-btn" [class.tab-activo]="tabActivo() === 'informes'" (click)="tabActivo.set('informes')">📝 Informes</button>
-        <button class="tab-btn" *ngIf="puedeVerTareas()" [class.tab-activo]="tabActivo() === 'tareas'" (click)="tabActivo.set('tareas')">✅ Tareas</button>
-      </div>
-      <div class="tab-panel">
-
-    <!-- Tab: Detalles (también visible al editar) -->
-    <ng-container *ngIf="tabActivo() === 'detalles' || editando()">
-      <div class="grilla-detalles">
-        <!-- Información General -->
-        <div class="seccion">
-          <h3>📋 Información General</h3>
-          
-          <div class="detalle-fila">
-            <span class="etiqueta">Capacidad:</span>
-            <span class="valor" *ngIf="!editando()">{{ formatearNumero(piscina()!.capacidadLitros) }} L</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.capacidadLitros" name="capacidad"
-              class="input-edicion" step="0.01">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Profundidad Máxima:</span>
-            <span class="valor" *ngIf="!editando()">{{ formatearNumero(piscina()!.profundidadMaxima) }} m</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.profundidadMaxima" name="profundidad"
-              class="input-edicion" step="0.01">
-          </div>
-        </div>
-
-        <!-- Información Administrativa (solo para técnico y administrador) -->
-        <div class="seccion" *ngIf="usuarioActual()?.rol === 'administrador' || usuarioActual()?.rol === 'tecnico'">
-          <h3>📋 Información Administrativa</h3>
-          <div class="detalle-fila">
-            <span class="etiqueta">Tipo de Piscina:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.tipo | uppercase }}</span>
-            <select *ngIf="editando()" [(ngModel)]="piscinaEditada()!.tipo" name="tipo" class="input-edicion">
-              <option value="comunidad">Comunidad</option>
-              <option value="privada">Privada</option>
-            </select>
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">CIF:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.cif }}</span>
-            <input type="text" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.cif" name="cif" class="input-edicion"
-              placeholder="Ej: A12345678">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Consumo Semanal:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.consumoSemanal | number }} L/semana</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.consumoSemanal" name="consumo"
-              class="input-edicion" min="0">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Cliente Asignado:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.clienteNombre || 'Sin cliente asignado' }}</span>
-            <select *ngIf="editando()" [(ngModel)]="clienteSeleccionado" (ngModelChange)="clienteSeleccionado.set($event)"
-              name="clienteId" class="input-edicion">
-              <option value="">-- Sin cliente asignado --</option>
-              <option *ngFor="let cliente of clientes()" [value]="cliente.uid">{{ cliente.nombre }} ({{ cliente.email }})
-              </option>
-            </select>
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Cuota de Mantenimiento:</span>
-            <span class="valor" *ngIf="!editando()">{{ (piscina()!.cuota ?? 0) | number:'1.2-2' }} €/mes</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.cuota" name="cuota" class="input-edicion"
-              step="0.01" min="0" placeholder="€/mes">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Algibón (L):</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.algibonL ?? 0 }} L</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.algibonL" name="algibonL" class="input-edicion"
-              step="0.1" min="0">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Baja pH (L):</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.bajaPHL ?? 0 }} L</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.bajaPHL" name="bajaPHL" class="input-edicion"
-              step="0.1" min="0">
-          </div>
-        </div>
-
-        <!-- Parámetros Químicos -->
-        <div class="seccion">
-          <h3>🧪 Parámetros Químicos</h3>
-          <div class="detalle-fila" [class.alerta-quimica]="piscina()!.nivelCloro < 0.5 || piscina()!.nivelCloro > 3.0">
-            <span class="etiqueta">Nivel de Cloro:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.nivelCloro }} ppm</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.nivelCloro" name="cloro"
-              class="input-edicion" step="0.1">
-          </div>
-          <div class="detalle-fila" [class.alerta-quimica]="piscina()!.pHAgua < 7.2 || piscina()!.pHAgua > 7.8">
-            <span class="etiqueta">pH del Agua:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.pHAgua }}</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.pHAgua" name="ph" class="input-edicion"
-              step="0.1">
-          </div>
-        </div>
-
-        <!-- Mantenimiento -->
-        <div class="seccion">
-          <h3>🔧 Mantenimiento</h3>
-          <div class="detalle-fila" *ngIf="!esCliente()">
-            <span class="etiqueta">Fecha de Creación:</span>
-            <span class="valor">{{ formatearFecha(piscina()!.fechaCreacion) }}</span>
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Última Limpieza:</span>
-            <span class="valor" *ngIf="!editando()">{{ formatearFecha(piscina()!.ultimaLimpieza) }}</span>
-            <input type="date" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.ultimaLimpieza" name="ultimaLimpieza"
-              class="input-edicion">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Horas de Filtración:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.horasFiltracion | number: '1.0-0' }} h</span>
-            <input type="number" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.horasFiltracion" name="horasFiltracion"
-              class="input-edicion" step="0.5">
-          </div>
-        </div>
-
-        <!-- Temporada -->
-        <div class="seccion">
-          <h3>📅 Temporada</h3>
-          <div class="detalle-fila">
-            <span class="etiqueta">Fecha de Apertura:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.fechaApertura ?
-              formatearFecha(piscina()!.fechaApertura!) : 'No definida' }}</span>
-            <input type="date" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.fechaApertura" name="fechaApertura"
-              class="input-edicion">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Fecha de Cierre:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.fechaCierre ? formatearFecha(piscina()!.fechaCierre!) :
-              'No definida' }}</span>
-            <input type="date" *ngIf="editando()" [(ngModel)]="piscinaEditada()!.fechaCierre" name="fechaCierre"
-              class="input-edicion">
-          </div>
-          <div class="detalle-fila">
-            <span class="etiqueta">Estado:</span>
-            <span class="valor" *ngIf="!editando()">{{ piscina()!.estado }}</span>
-            <select *ngIf="editando()" [(ngModel)]="piscinaEditada()!.estado" name="estado" class="input-edicion">
-              <option value="abierta">Abierta</option>
-              <option value="cerrada">Cerrada</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Observaciones (solo para no-clientes) -->
-        <div class="seccion seccion-completa" *ngIf="(piscina()!.observaciones || editando()) && !esCliente()">
-          <h3>📝 Observaciones</h3>
-          <p class="observaciones" *ngIf="!editando()">{{ piscina()!.observaciones || 'Sin observaciones' }}</p>
-          <textarea *ngIf="editando()" [(ngModel)]="piscinaEditada()!.observaciones" name="observaciones"
-            class="input-edicion-textarea" placeholder="Agregar observaciones..."></textarea>
-        </div>
-      </div>
-
-      <!-- Estado de Mantenimiento (solo para técnico y administrador, solo en modo vista) -->
-      <div class="estado-mantenimiento"
-        *ngIf="!editando() && (usuarioActual()?.rol === 'administrador' || usuarioActual()?.rol === 'tecnico')">
-        <div class="indicador" [class.necesita-mantenimiento]="necesitaMantenimiento(piscina()!)">
-          <span class="icono">{{ necesitaMantenimiento(piscina()!) ? '⚠️' : '✓' }}</span>
-          <span class="texto">
-            {{ necesitaMantenimiento(piscina()!) ? 'Necesita Mantenimiento' : 'Estado Óptimo' }}
-          </span>
-        </div>
-      </div>
-    </ng-container>
-
-    <ng-container *ngIf="tabActivo() === 'tecnico'">
-    <div class="seccion tecnicos-seccion">
-      <h3>👷 Técnico Asignado</h3>
-
-      <!-- Técnico asignado -->
-      <div class="tecnicos-lista">
-        <div *ngIf="obtenerTecnicosAsignados().length === 0" class="sin-tecnicos">
-          <p>No hay técnico asignado a esta piscina.</p>
-        </div>
-
-        <div *ngFor="let tecnico of obtenerTecnicosAsignados()" class="tecnico-item">
-          <div class="tecnico-info">
-            <span class="tecnico-avatar">👤</span>
-            <div class="tecnico-datos">
-              <span class="tecnico-nombre">{{ tecnico.nombre }}</span>
-              <span class="tecnico-email">{{ tecnico.email }}</span>
-            </div>
-          </div>
-          <button *ngIf="usuarioActual()?.rol === 'administrador'" class="btn-desasignar"
-            (click)="desasignarTecnico(tecnico.uid)" [disabled]="asignandoTecnico()" title="Desasignar técnico">
-            ✕
-          </button>
-        </div>
-      </div>
-
-      <!-- Formulario para asignar técnico (solo admin) -->
-      <div *ngIf="obtenerTecnicosAsignados().length === 0 && usuarioActual()?.rol === 'administrador'"
-        class="asignar-tecnico-form">
-        <h4>Asignar Técnico</h4>
-        <div class="form-row">
-          <select [ngModel]="tecnicoSeleccionado()" (ngModelChange)="tecnicoSeleccionado.set($event)"
-            class="select-tecnico" [disabled]="asignandoTecnico() || tecnicos().length === 0">
-            <option value="">-- Seleccionar técnico --</option>
-            <option *ngFor="let tecnico of tecnicos()" [value]="tecnico.uid">
-              {{ tecnico.nombre }} ({{ tecnico.email }})
-            </option>
-          </select>
-          <button class="btn-asignar-tecnico" (click)="asignarTecnico()"
-            [disabled]="asignandoTecnico() || !tecnicoSeleccionado()">
-            {{ asignandoTecnico() ? 'Asignando...' : '+ Asignar' }}
-          </button>
-        </div>
-        <p *ngIf="tecnicos().length === 0" class="nota-sin-tecnicos">
-          No hay técnicos disponibles para asignar.
-        </p>
-      </div>
-    </div>
-    </ng-container>
-
-    <!-- Tab: Presupuestos -->
-    <ng-container *ngIf="tabActivo() === 'presupuestos' && usuarioActual()?.rol !== 'tecnico'">
-    <div class="seccion presupuestos-seccion">
-      <h3>💸 Presupuestos</h3>
-
-      <!-- Tabla Informativa de Presupuestos -->
-      <div *ngIf="cargandoPresupuestos()" class="cargando-presupuestos">
-        <p>Cargando presupuestos...</p>
-      </div>
-
-      <div *ngIf="!cargandoPresupuestos() && presupuestos().length === 0" class="sin-presupuestos">
-        <p>No hay presupuestos registrados para esta piscina.</p>
-      </div>
-
-      <div *ngIf="!cargandoPresupuestos() && presupuestos().length > 0" class="tabla-presupuestos-contenedor">
-        <table class="tabla-presupuestos">
-          <thead>
-            <tr>
-              <th>Descripción</th>
-              <th>Fecha</th>
-              <th>Total</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let p of presupuestos()" class="fila-presupuesto" (click)="abrirModalPresupuesto(p)">
-              <td class="celda-descripcion" data-label="Descripción">{{ p.descripcion }}</td>
-              <td class="celda-fecha" data-label="Fecha">{{ formatearFecha(p.fechaCreacion) }}</td>
-              <td class="celda-total" data-label="Total">{{ getTotalLineas(p.lineas) | number:'1.2-2' }} €</td>
-              <td class="celda-estado" data-label="Estado" (click)="usuarioActual()?.rol === 'cliente' && p.estado === 'pendiente' ? aceptarPresupuesto(p, $event) : null">
-                <span class="badge-estado"
-                  [ngClass]="{
-                    'estado-pendiente': p.estado === 'pendiente',
-                    'estado-aceptado': p.estado === 'aceptado',
-                    'estado-clickable': usuarioActual()?.rol === 'cliente' && p.estado === 'pendiente'
-                  }"
-                  [title]="usuarioActual()?.rol === 'cliente' && p.estado === 'pendiente' ? 'Haz clic para aceptar' : ''">
-                  {{ p.estado === 'pendiente' ? 'Pendiente' : 'Aceptado' }}
-                </span>
-              </td>
-              <td class="celda-acciones" data-label="Acciones" (click)="$event.stopPropagation()">
-                <button class="btn-descargar-pdf" (click)="generarPDFPresupuesto(p)" title="Descargar PDF">
-                  📄
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Formulario para crear presupuesto (solo administrador) -->
-      <div *ngIf="usuarioActual()?.rol === 'administrador'" class="formulario-presupuesto-seccion">
-        <h4>Crear Nuevo Presupuesto</h4>
-        <form class="form-presupuesto" (ngSubmit)="agregarPresupuesto()" autocomplete="off">
-          <div class="fila-formulario">
-            <div class="grupo-formulario">
-              <label>Fecha de creación:</label>
-              <input type="date" [(ngModel)]="presupuestoNuevo().fechaCreacion" name="fechaCreacion" required />
-            </div>
-            <div class="grupo-formulario">
-              <label>Descripción general:</label>
-              <textarea [(ngModel)]="presupuestoNuevo().descripcion" name="descripcion"
-                placeholder="Ej: Mantenimiento semestral" required rows="4"></textarea>
-            </div>
-          </div>
-
-          <div class="seccion-lineas">
-            <div class="lineas-header">
-              <label>Líneas del presupuesto:</label>
-              <button type="button" class="btn-agregar-linea" (click)="agregarLineaPresupuesto()">+ Agregar Línea</button>
-            </div>
-
-            <div *ngIf="presupuestoNuevo().lineas.length === 0" class="empty-lineas">
-              <p>No hay líneas. Haz clic en "+ Agregar Línea" para comenzar.</p>
-            </div>
-
-            <div *ngIf="presupuestoNuevo().lineas.length > 0" class="lineas-container">
-              <div class="lineas-table-responsive">
-                <table class="lineas-table">
-                  <thead>
-                    <tr>
-                      <th>Descripción</th>
-                      <th>Cantidad</th>
-                      <th>Precio Unitario</th>
-                      <th>Total</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr *ngFor="let l of presupuestoNuevo().lineas; let i = index" class="linea-row">
-                      <td data-label="Descripción">
-                        <textarea [(ngModel)]="l.descripcion" [name]="'descLinea' + i" placeholder="Descripción" rows="2" class="form-control-inline"></textarea>
-                      </td>
-                      <td data-label="Cantidad">
-                        <input type="number" [(ngModel)]="l.cantidad" [name]="'cantidadLinea' + i" (change)="calcularTotalLineaPresupuesto(l)" min="1" class="form-control-inline">
-                      </td>
-                      <td data-label="Precio Unitario">
-                        <input type="number" [(ngModel)]="l.precioUnitario" [name]="'precioLinea' + i" (change)="calcularTotalLineaPresupuesto(l)" step="0.01" min="0" class="form-control-inline">
-                      </td>
-                      <td data-label="Total" class="total-campo">{{ l.total | number:'1.2-2' }}</td>
-                      <td class="acciones-linea">
-                        <button type="button" class="btn-eliminar-linea" (click)="eliminarLineaPresupuesto(i)">🗑️</button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+    <div class="pd-panel" role="tabpanel" [id]="'panel-' + pestana()" [attr.aria-labelledby]="'tab-' + pestana()">
+      @switch (pestana()) {
+        <!-- ============ RESUMEN ============ -->
+        @case ('resumen') {
+          <div class="pd-grid">
+            <section class="card" aria-labelledby="h-agua">
+              <div class="card-header">
+                <h2 id="h-agua"><app-icon name="gota" [size]="18" /> Agua</h2>
               </div>
-            </div>
-          </div>
-
-          <div class="fila-total">
-            <label>Subtotal:</label>
-            <span class="total-presupuesto">{{ getTotalPresupuesto() | number:'1.2-2' }} €</span>
-          </div>
-          <div class="fila-total">
-            <label>IVA ({{ ivaPresupuesto }}%):</label>
-            <span class="total-presupuesto iva-importe">{{ getIvaImporteNuevo() | number:'1.2-2' }} €</span>
-          </div>
-          <div class="fila-total fila-total-final">
-            <label><strong>Total:</strong></label>
-            <span class="total-presupuesto"><strong>{{ getTotalConIvaNuevo() | number:'1.2-2' }} €</strong></span>
-          </div>
-
-          <button type="submit" class="btn-guardar-presupuesto" [disabled]="guardando()">
-            {{ guardando() ? 'Guardando...' : '💾 Guardar Presupuesto' }}
-          </button>
-        </form>
-      </div>
-    </div>
-    </ng-container>
-
-    <!-- Modal Detalle Presupuesto -->
-    <div class="modal-overlay" *ngIf="mostrarModalPresupuesto()" (click)="cerrarModalPresupuesto()"></div>
-    <ng-container *ngIf="mostrarModalPresupuesto() && presupuestoSeleccionado() as pres">
-      <div class="modal-presupuesto">
-        <div class="modal-contenido" (click)="$event.stopPropagation()">
-          <div class="modal-encabezado">
-            <h2>Detalles del Presupuesto</h2>
-            <button class="btn-cerrar-modal" (click)="cerrarModalPresupuesto()">✕</button>
-          </div>
-
-          <div class="modal-cuerpo">
-            <div class="info-presupuesto">
-              <div class="fila-info">
-                <span class="etiqueta">Descripción:</span>
-                <span class="valor">{{ pres.descripcion }}</span>
+              <div class="card-body pd-gauges">
+                <app-gauge [valor]="p.pHAgua" [rango]="RANGO_PH" etiqueta="pH" />
+                <app-gauge [valor]="p.nivelCloro" [rango]="RANGO_CLORO" etiqueta="Cloro libre" />
               </div>
-              <div class="fila-info">
-                <span class="etiqueta">Fecha de Creación:</span>
-                <span class="valor">{{ formatearFecha(pres.fechaCreacion) }}</span>
+            </section>
+
+            <section class="card" aria-labelledby="h-limpieza">
+              <div class="card-header">
+                <h2 id="h-limpieza"><app-icon name="calendario" [size]="18" /> Limpieza</h2>
               </div>
-              <div class="fila-info">
-                <span class="etiqueta">Estado:</span>
-                <span class="valor">
-                  <span class="badge-estado"
-                    [ngClass]="pres.estado === 'pendiente' ? 'estado-pendiente' : 'estado-aceptado'">
-                    {{ pres.estado === 'pendiente' ? 'Pendiente' : 'Aceptado' }}
+              <div class="card-body stack">
+                <div class="pd-next" [class.is-late]="(diasLimpieza() ?? 0) < 0 && p.estado === 'abierta'">
+                  <span class="pd-next-value">{{ textoProximaLimpieza() }}</span>
+                  <span class="pd-next-meta">
+                    Última: {{ fechaRelativa(p.ultimaLimpieza) }}
+                    @if (p.ultimaLimpieza) { · {{ formatearFecha(p.ultimaLimpieza) }} }
                   </span>
-                </span>
+                </div>
+                <div class="season-pair" role="group" aria-label="Frecuencia de limpieza por temporada">
+                  <div class="season" [class.is-current]="temporada() === 'verano'">
+                    <span class="season-label"><app-icon name="sol" [size]="14" /> Verano</span>
+                    <span class="season-value">{{ etiquetaFrecuencia(p.frecuenciaVerano) }}</span>
+                  </div>
+                  <div class="season" [class.is-current]="temporada() === 'invierno'">
+                    <span class="season-label"><app-icon name="copo" [size]="14" /> Invierno</span>
+                    <span class="season-value">{{ etiquetaFrecuencia(p.frecuenciaInvierno) }}</span>
+                  </div>
+                </div>
               </div>
+            </section>
+
+            <section class="card" aria-labelledby="h-vaso">
+              <div class="card-header">
+                <h2 id="h-vaso"><app-icon name="piscina" [size]="18" /> Vaso y consumos</h2>
+              </div>
+              <div class="card-body">
+                <dl class="kv">
+                  <div><dt>Capacidad</dt><dd class="tnum">{{ formatearNumero(p.capacidadLitros, 0) }} L</dd></div>
+                  <div><dt>Profundidad máx.</dt><dd class="tnum">{{ formatearNumero(p.profundidadMaxima, 2) }} m</dd></div>
+                  <div><dt>Filtración</dt><dd class="tnum">{{ formatearNumero(p.horasFiltracion, 1) }} h/día</dd></div>
+                  <div><dt>Consumo semanal</dt><dd class="tnum">{{ formatearNumero(p.consumoSemanal, 0) }} L</dd></div>
+                  <div><dt>Algibón</dt><dd class="tnum">{{ formatearNumero(p.algibonL ?? 0, 1) }} L</dd></div>
+                  <div><dt>Baja pH</dt><dd class="tnum">{{ formatearNumero(p.bajaPHL ?? 0, 1) }} L</dd></div>
+                </dl>
+              </div>
+            </section>
+
+            @if (!esCliente()) {
+              <section class="card" aria-labelledby="h-admin">
+                <div class="card-header">
+                  <h2 id="h-admin"><app-icon name="info" [size]="18" /> Administración</h2>
+                </div>
+                <div class="card-body">
+                  <dl class="kv">
+                    <div><dt>Cliente</dt><dd>{{ p.clienteNombre || 'Sin cliente' }}</dd></div>
+                    <div><dt>CIF / NIF</dt><dd>{{ p.cif || '—' }}</dd></div>
+                    @if (esAdmin()) {
+                      <div><dt>Cuota</dt><dd class="tnum">{{ formatearEuros(p.cuota ?? 0) }} / mes</dd></div>
+                    }
+                    <div><dt>Apertura</dt><dd>{{ formatearFecha(p.fechaApertura, 'Sin fecha') }}</dd></div>
+                    <div><dt>Cierre</dt><dd>{{ formatearFecha(p.fechaCierre, 'Sin fecha') }}</dd></div>
+                    <div><dt>Alta</dt><dd>{{ formatearFecha(p.fechaCreacion) }}</dd></div>
+                  </dl>
+                </div>
+              </section>
+
+              @if (p.observaciones) {
+                <section class="card pd-span" aria-labelledby="h-obs">
+                  <div class="card-header">
+                    <h2 id="h-obs"><app-icon name="lista" [size]="18" /> Observaciones</h2>
+                  </div>
+                  <div class="card-body">
+                    <p class="pd-obs">{{ p.observaciones }}</p>
+                  </div>
+                </section>
+              }
+            }
+          </div>
+        }
+
+        <!-- ============ COMPONENTES ============ -->
+        @case ('componentes') {
+          <app-componentes-piscina [piscinaId]="p.id!" [puedeGestionar]="puedeGestionarComponentes()" />
+        }
+
+        <!-- ============ TAREAS ============ -->
+        @case ('tareas') {
+          <section class="stack">
+            <div class="section-head">
+              <h2 class="section-title">Tareas</h2>
+              @if (esAdmin()) {
+                <a class="btn btn-primary" [routerLink]="['/tareas', 'nuevo']" [queryParams]="{ piscinaId: p.id }">
+                  <app-icon name="mas" [size]="18" /> Nueva tarea
+                </a>
+              }
             </div>
 
-            <div class="lineas-modal">
-              <h3>Líneas del Presupuesto</h3>
-              <div *ngIf="pres.lineas.length === 0" class="sin-lineas">
-                <p>No hay líneas en este presupuesto</p>
+            @if (cargandoTareas()) {
+              <div class="skeleton skeleton-block" style="height: 120px"></div>
+            } @else if (tareas().length === 0) {
+              <div class="card">
+                <app-empty-state icono="tareas" titulo="Sin tareas" texto="No hay trabajos pendientes ni registrados en esta piscina." />
               </div>
-              <div class="tabla-lineas-responsive" *ngIf="pres.lineas.length > 0">
-                <table class="tabla-lineas">
+            } @else {
+              <ul class="pd-list" role="list">
+                @for (t of tareasAbiertas(); track t.id) {
+                  <li>
+                    <a class="card card-link pd-row"
+                      [routerLink]="['/tareas', t.id]"
+                      [queryParams]="esAdmin() ? null : { modo: 'ver' }">
+                      <span class="pd-row-main">
+                        <span class="pd-row-title">{{ t.descripcion }}</span>
+                        <span class="pd-row-meta">
+                          Vence {{ formatearFecha(t.fechaVencimiento) }}
+                          @if (t.responsable) { · {{ t.responsable }} }
+                        </span>
+                      </span>
+                      <span class="cluster pd-row-badges">
+                        <span class="badge" [class]="CLASE_PRIORIDAD[t.prioridad]">{{ t.prioridad }}</span>
+                        <span class="badge" [class]="CLASE_ESTADO_TAREA[t.estado]">{{ ETIQUETA_ESTADO_TAREA[t.estado] }}</span>
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+
+              @if (tareasCerradas().length) {
+                <details class="pd-closed">
+                  <summary>
+                    <app-icon name="chevron-der" [size]="16" />
+                    {{ tareasCerradas().length }} {{ tareasCerradas().length === 1 ? 'tarea cerrada' : 'tareas cerradas' }}
+                  </summary>
+                  <ul class="pd-list" role="list">
+                    @for (t of tareasCerradas(); track t.id) {
+                      <li>
+                        <a class="card card-link pd-row is-done"
+                          [routerLink]="['/tareas', t.id]"
+                          [queryParams]="esAdmin() ? null : { modo: 'ver' }">
+                          <span class="pd-row-main">
+                            <span class="pd-row-title">{{ t.descripcion }}</span>
+                            <span class="pd-row-meta">Creada {{ formatearFecha(t.fechaCreacion) }}</span>
+                          </span>
+                          <span class="badge" [class]="CLASE_ESTADO_TAREA[t.estado]">{{ ETIQUETA_ESTADO_TAREA[t.estado] }}</span>
+                        </a>
+                      </li>
+                    }
+                  </ul>
+                </details>
+              }
+            }
+          </section>
+        }
+
+        <!-- ============ PRESUPUESTOS ============ -->
+        @case ('presupuestos') {
+          <section class="stack">
+            <div class="section-head">
+              <h2 class="section-title">Presupuestos</h2>
+              @if (esAdmin()) {
+                <a class="btn btn-primary" [routerLink]="['/presupuestos', 'nuevo']" [queryParams]="{ piscinaId: p.id }">
+                  <app-icon name="mas" [size]="18" /> Nuevo presupuesto
+                </a>
+              }
+            </div>
+
+            @if (cargandoPresupuestos()) {
+              <div class="skeleton skeleton-block" style="height: 120px"></div>
+            } @else if (presupuestos().length === 0) {
+              <div class="card">
+                <app-empty-state icono="presupuesto" titulo="Sin presupuestos" texto="Todavía no se ha preparado ningún presupuesto para esta piscina." />
+              </div>
+            } @else {
+              <div class="card table-wrap">
+                <table class="table table-cards">
                   <thead>
                     <tr>
-                      <th>Cantidad</th>
-                      <th>Descripción</th>
-                      <th>Precio Unitario</th>
-                      <th>Total</th>
+                      <th scope="col">Concepto</th>
+                      <th scope="col">Fecha</th>
+                      <th scope="col" class="cell-num">Total</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col"><span class="sr-only">Acciones</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr *ngFor="let linea of pres.lineas">
-                      <td class="td-cantidad" data-label="Cantidad">{{ linea.cantidad }}</td>
-                      <td class="td-descripcion" data-label="Descripción">{{ linea.descripcion }}</td>
-                      <td class="td-precio" data-label="Precio Unit.">{{ linea.precioUnitario | number:'1.2-2' }} €</td>
-                      <td class="td-total" data-label="Total"><strong>{{ linea.total | number:'1.2-2' }} €</strong></td>
-                    </tr>
+                    @for (pr of presupuestos(); track pr.id) {
+                      <tr>
+                        <td class="cell-primary" data-label="Concepto">
+                          <button type="button" class="pd-link" (click)="presupuestoSeleccionado.set(pr)">
+                            {{ pr.descripcion || 'Presupuesto sin concepto' }}
+                          </button>
+                        </td>
+                        <td data-label="Fecha">{{ formatearFecha(pr.fechaCreacion) }}</td>
+                        <td class="cell-num tnum" data-label="Total">{{ formatearEuros(totalConIva(pr)) }}</td>
+                        <td data-label="Estado">
+                          <span class="badge" [class.badge-warn]="pr.estado === 'pendiente'" [class.badge-ok]="pr.estado === 'aceptado'">
+                            {{ pr.estado === 'pendiente' ? 'Pendiente' : 'Aceptado' }}
+                          </span>
+                        </td>
+                        <td class="cell-actions">
+                          @if (esCliente() && pr.estado === 'pendiente') {
+                            <button type="button" class="btn btn-sm btn-primary" (click)="aceptarPresupuesto(pr)">Aceptar</button>
+                          }
+                          <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="generarPDFPresupuesto(pr)"
+                            aria-label="Descargar PDF">
+                            <app-icon name="descargar" [size]="18" />
+                          </button>
+                        </td>
+                      </tr>
+                    }
                   </tbody>
                 </table>
               </div>
+            }
+          </section>
+        }
+
+        <!-- ============ INFORME ============ -->
+        @case ('informe') {
+          <section class="stack">
+            <div class="section-head">
+              <h2 class="section-title">Informe técnico</h2>
+              @if (esAdmin() && informe()) {
+                <a class="btn" [routerLink]="['/informes', informe()!.id]">
+                  <app-icon name="editar" [size]="18" /> Editar informe
+                </a>
+              }
             </div>
 
-            <div class="total-modal">
-              <strong>Total del Presupuesto:</strong>
-              <span class="monto">{{ getTotalLineas(pres.lineas) | number:'1.2-2' }} €</span>
+            @if (cargandoInforme()) {
+              <div class="skeleton skeleton-block" style="height: 160px"></div>
+            } @else if (!informe()) {
+              <div class="card">
+                <app-empty-state icono="informe" titulo="Sin informe" texto="Aún no se ha hecho la inspección técnica de esta piscina.">
+                  @if (esAdmin()) {
+                    <a class="btn btn-primary" [routerLink]="['/informes', 'nuevo']" [queryParams]="{ piscinaId: p.id }">
+                      <app-icon name="mas" [size]="18" /> Crear informe
+                    </a>
+                  }
+                </app-empty-state>
+              </div>
+            } @else {
+              @let inf = informe()!;
+              <div class="card">
+                <div class="card-body stack">
+                  <div class="pd-inf-head">
+                    <div>
+                      <span class="label">Estado general</span>
+                      <span class="badge pd-inf-badge"
+                        [class.badge-ok]="inf.estadoGeneral === 'bien'"
+                        [class.badge-warn]="inf.estadoGeneral === 'regular'"
+                        [class.badge-bad]="inf.estadoGeneral === 'mal'">
+                        {{ inf.estadoGeneral === 'bien' ? 'Bien' : inf.estadoGeneral === 'regular' ? 'Regular' : 'Mal' }}
+                      </span>
+                    </div>
+                    <div class="pd-inf-counts" aria-label="Recuento de puntos revisados">
+                      <span class="pd-count is-ok"><strong class="tnum">{{ resumenInforme().bien }}</strong> bien</span>
+                      <span class="pd-count is-warn"><strong class="tnum">{{ resumenInforme().regular }}</strong> regular</span>
+                      <span class="pd-count is-bad"><strong class="tnum">{{ resumenInforme().mal }}</strong> mal</span>
+                    </div>
+                    <span class="muted pd-inf-date">Actualizado {{ formatearFecha(inf.fechaActualizacion) }}</span>
+                  </div>
+
+                  @if (inf.observacion) {
+                    <p class="pd-obs">{{ inf.observacion }}</p>
+                  }
+
+                  @if (inf.lineas.length) {
+                    <ul class="pd-inf-list" role="list">
+                      @for (l of inf.lineas; track $index) {
+                        <li [class]="'is-' + l.estado">
+                          <span class="pd-inf-dot" aria-hidden="true"></span>
+                          <span class="pd-inf-text">
+                            <span>{{ l.descripcion }}</span>
+                            @if (l.observacion) {
+                              <span class="pd-inf-obs">{{ l.observacion }}</span>
+                            }
+                          </span>
+                          <span class="pd-inf-state">{{ l.estado === 'bien' ? 'Bien' : l.estado === 'regular' ? 'Regular' : 'Mal' }}</span>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+        }
+
+        <!-- ============ TÉCNICO ============ -->
+        @case ('equipo') {
+          <section class="card pd-equipo" aria-labelledby="h-tecnico">
+            <div class="card-header">
+              <h2 id="h-tecnico">Técnico asignado</h2>
             </div>
+            <div class="card-body stack">
+              @if (tecnicosAsignados().length === 0) {
+                <p class="muted">No hay ningún técnico asignado a esta piscina.</p>
+              }
+              @for (t of tecnicosAsignados(); track t.uid) {
+                <div class="pd-person">
+                  <span class="pd-avatar" aria-hidden="true">{{ iniciales(t.nombre) }}</span>
+                  <span class="pd-person-text">
+                    <span class="pd-row-title">{{ t.nombre }}</span>
+                    @if (!esCliente()) {
+                      <a class="pd-row-meta" [href]="'mailto:' + t.email">{{ t.email }}</a>
+                    }
+                  </span>
+                  @if (esAdmin()) {
+                    <button type="button" class="btn btn-sm btn-danger" (click)="desasignarTecnico(t)" [disabled]="asignandoTecnico()">
+                      Quitar
+                    </button>
+                  }
+                </div>
+              }
+
+              @if (esAdmin()) {
+                <div class="pd-assign">
+                  <label class="label" for="sel-tecnico">
+                    {{ tecnicosAsignados().length ? 'Cambiar técnico' : 'Asignar técnico' }}
+                  </label>
+                  <div class="pd-assign-row">
+                    <select id="sel-tecnico" class="select" [ngModel]="tecnicoSeleccionado()"
+                      (ngModelChange)="tecnicoSeleccionado.set($event)"
+                      [disabled]="asignandoTecnico() || tecnicosDisponibles().length === 0">
+                      <option value="">Elige un técnico…</option>
+                      @for (t of tecnicosDisponibles(); track t.uid) {
+                        <option [value]="t.uid">{{ t.nombre }}</option>
+                      }
+                    </select>
+                    <button type="button" class="btn btn-primary" (click)="asignarTecnico()"
+                      [disabled]="asignandoTecnico() || !tecnicoSeleccionado()">
+                      {{ asignandoTecnico() ? 'Asignando…' : 'Asignar' }}
+                    </button>
+                  </div>
+                  <span class="hint">Cada piscina tiene un solo técnico: asignar otro sustituye al actual.</span>
+                </div>
+              }
+            </div>
+          </section>
+        }
+      }
+    </div>
+
+    <!-- Edición -->
+    @if (esAdmin()) {
+      <app-modal [abierto]="modalEdicion()" titulo="Editar piscina" [subtitulo]="p.nombre" tamano="lg"
+        (cerrar)="modalEdicion.set(false)">
+        <app-formulario-piscina [piscina]="p" (piscinaGuardada)="alGuardarEdicion($event)"
+          (cancelar)="modalEdicion.set(false)" />
+      </app-modal>
+
+      <app-modal [abierto]="modalQR()" titulo="Código QR público"
+        subtitulo="Quien lo escanee verá el estado del agua sin iniciar sesión." (cerrar)="modalQR.set(false)">
+        <div class="pd-qr">
+          <img [src]="qrUrl()" width="220" height="220" [alt]="'Código QR de ' + p.nombre" />
+        </div>
+        <div modal-footer>
+          <button type="button" class="btn btn-ghost" (click)="modalQR.set(false)">Cerrar</button>
+          <button type="button" class="btn btn-primary" (click)="descargarQRPDF()">
+            <app-icon name="descargar" [size]="18" /> Descargar PDF
+          </button>
+        </div>
+      </app-modal>
+    }
+
+    <!-- Detalle de presupuesto -->
+    <app-modal [abierto]="!!presupuestoSeleccionado()" titulo="Presupuesto"
+      [subtitulo]="presupuestoSeleccionado() ? formatearFecha(presupuestoSeleccionado()!.fechaCreacion) : ''"
+      tamano="lg" (cerrar)="presupuestoSeleccionado.set(null)">
+      @if (presupuestoSeleccionado(); as pr) {
+        <div class="stack">
+          <div class="cluster">
+            <span class="badge" [class.badge-warn]="pr.estado === 'pendiente'" [class.badge-ok]="pr.estado === 'aceptado'">
+              {{ pr.estado === 'pendiente' ? 'Pendiente de aceptar' : 'Aceptado' }}
+            </span>
           </div>
-
-          <div class="modal-pie">
-            <button *ngIf="usuarioActual()?.rol === 'cliente' && pres.estado === 'pendiente'" 
-                    class="btn-aceptar-presupuesto" 
-                    (click)="aceptarPresupuesto(pres, $event)">
-              ✓ Aceptar Presupuesto
+          @if (pr.descripcion) {
+            <p class="pd-obs">{{ pr.descripcion }}</p>
+          }
+          <div class="table-wrap">
+            <table class="table table-cards">
+              <thead>
+                <tr>
+                  <th scope="col">Descripción</th>
+                  <th scope="col" class="cell-num">Cant.</th>
+                  <th scope="col" class="cell-num">Precio</th>
+                  <th scope="col" class="cell-num">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of pr.lineas; track $index) {
+                  <tr>
+                    <td class="cell-primary" data-label="Descripción">{{ l.descripcion }}</td>
+                    <td class="cell-num tnum" data-label="Cantidad">{{ l.cantidad }}</td>
+                    <td class="cell-num tnum" data-label="Precio">{{ formatearEuros(l.precioUnitario) }}</td>
+                    <td class="cell-num tnum" data-label="Importe">{{ formatearEuros(l.total) }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="4" class="muted">Sin líneas.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <dl class="pd-totals">
+            <div><dt>Base imponible</dt><dd class="tnum">{{ formatearEuros(baseImponible(pr)) }}</dd></div>
+            <div><dt>IVA ({{ ivaDe(pr) }} %)</dt><dd class="tnum">{{ formatearEuros(totalConIva(pr) - baseImponible(pr)) }}</dd></div>
+            <div class="is-total"><dt>Total</dt><dd class="tnum">{{ formatearEuros(totalConIva(pr)) }}</dd></div>
+          </dl>
+        </div>
+      }
+      <div modal-footer>
+        @if (presupuestoSeleccionado(); as pr) {
+          <button type="button" class="btn btn-ghost" (click)="generarPDFPresupuesto(pr)">
+            <app-icon name="descargar" [size]="18" /> PDF
+          </button>
+          @if (esAdmin()) {
+            <a class="btn btn-ghost" [routerLink]="['/presupuestos', pr.id]">
+              <app-icon name="editar" [size]="18" /> Editar
+            </a>
+          }
+          @if (esCliente() && pr.estado === 'pendiente') {
+            <button type="button" class="btn btn-primary" (click)="aceptarPresupuesto(pr)">
+              <app-icon name="check" [size]="18" /> Aceptar presupuesto
             </button>
-            <button class="btn-descargar-pdf-modal" (click)="generarPDFPresupuesto(presupuestoSeleccionado()!)">📄
-              Descargar PDF</button>
-            <button class="btn-cerrar" (click)="cerrarModalPresupuesto()">Cerrar</button>
-          </div>
-        </div>
+          }
+        }
       </div>
-    </ng-container>
-
-    <!-- Tab: Informes -->
-    <ng-container *ngIf="tabActivo() === 'informes'">
-    <div class="seccion informe-seccion">
-      <h3>📋 Informe Técnico</h3>
-
-      <div *ngIf="cargandoInforme()" class="cargando-informe">
-        <p>Cargando informe...</p>
-      </div>
-
-      <div *ngIf="!cargandoInforme() && !informe()" class="sin-informe">
-        <p>No hay informe registrado para esta piscina.</p>
-        <button *ngIf="puedeEditar()" class="btn-crear-informe" [routerLink]="['/informes/nuevo']" [queryParams]="{piscinaId: piscina()?.id}">
-          + Crear Informe
-        </button>
-      </div>
-
-      <div *ngIf="!cargandoInforme() && informe()" class="informe-contenido">
-        <div class="informe-header">
-          <div class="informe-info-grid">
-            <div class="informe-item">
-              <span class="etiqueta">Última Actualización:</span>
-              <span class="valor">{{ formatearFecha(informe()!.fechaActualizacion) }}</span>
-            </div>
-            <div class="informe-item">
-              <span class="etiqueta">Estado General:</span>
-              <span class="estado-badge" [ngClass]="'estado-' + informe()!.estadoGeneral">
-                {{ informe()!.estadoGeneral | uppercase }}
-              </span>
-            </div>
-            <div class="informe-item">
-              <span class="etiqueta">Inspecciones:</span>
-              <span class="valor">{{ informe()!.lineas.length }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="informe-lineas">
-          <h4>Inspecciones / Notas</h4>
-          <div *ngIf="informe()!.lineas.length === 0" class="sin-lineas-informe">
-            <p>Sin inspecciones registradas</p>
-          </div>
-          <div *ngIf="informe()!.lineas.length > 0" class="lista-lineas-informe">
-            <div *ngFor="let linea of informe()!.lineas" class="linea-informe">
-              <span class="linea-descripcion">{{ linea.descripcion }}</span>
-              <span class="linea-estado" [ngClass]="'estado-' + linea.estado">
-                {{ linea.estado | uppercase }}
-              </span>
-              <span *ngIf="linea.observacion" class="linea-observacion">{{ linea.observacion }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="informe-acciones" *ngIf="puedeEditar()">
-          <button class="btn-editar-informe" [routerLink]="['/informes', informe()!.id]">
-            ✏️ Editar
-          </button>
-        </div>
-      </div>
-    </div>
-    </ng-container>
-
-    <!-- Tab: Tareas -->
-    <ng-container *ngIf="tabActivo() === 'tareas' && puedeVerTareas()">
-    <div class="seccion tareas-seccion">
-      <h3>✅ Tareas de la Piscina</h3>
-
-      <div *ngIf="cargandoTareas()" class="cargando-tareas">
-        <p>Cargando tareas...</p>
-      </div>
-
-      <div *ngIf="!cargandoTareas() && tareas().length === 0" class="sin-tareas">
-        <p>No hay tareas registradas para esta piscina.</p>
-        <button *ngIf="puedeEditar()" class="btn-crear-tarea" [routerLink]="['/tareas/nuevo']"
-          [queryParams]="{ piscinaId: piscinaId }">
-          + Crear Tarea
-        </button>
-      </div>
-
-      <div *ngIf="!cargandoTareas() && tareas().length > 0" class="tareas-contenido">
-        <div class="tareas-lista">
-          <div *ngFor="let t of tareas()" class="tarea-item" [ngClass]="'estado-' + t.estado">
-            <div class="tarea-encabezado">
-              <h4 class="tarea-descripcion">{{ t.descripcion }}</h4>
-              <span class="tarea-prioridad" [ngClass]="'prioridad-' + t.prioridad">
-                {{ t.prioridad | uppercase }}
-              </span>
-            </div>
-            <div class="tarea-detalles">
-              <span class="tarea-vencimiento">
-                📅 {{ formatearFecha(t.fechaVencimiento) }}
-              </span>
-              <span class="tarea-estado" [ngClass]="'estado-badge-' + t.estado">
-                {{ t.estado | uppercase }}
-              </span>
-            </div>
-            <div class="tarea-responsable" *ngIf="t.responsable">
-              <span>👤 {{ t.responsable }}</span>
-            </div>
-            <div class="tarea-acciones" *ngIf="puedeEditar()">
-              <button class="btn-ver-tarea" [routerLink]="['/tareas', t.id]">
-                ✏️ Editar
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="tareas-acciones" *ngIf="puedeEditar()">
-          <button class="btn-crear-tarea-principal" [routerLink]="['/tareas/nuevo']"
-            [queryParams]="{ piscinaId: piscinaId }">
-            + Nueva Tarea
-          </button>
-        </div>
-      </div>
-    </div>
-    </ng-container>
-
-      </div>
-    </div>
-
-    <!-- Editar Técnicos Asignados -->
-
-    <!-- Botones de Edición -->
-    <div class="botones-edicion" *ngIf="editando() && puedeEditar()">
-      <button class="btn-guardar" (click)="guardarCambios()" [disabled]="guardando()">
-        {{ guardando() ? 'Guardando...' : '💾 Guardar Cambios' }}
-      </button>
-      <button class="btn-cancelar" (click)="cancelarEdicion()" [disabled]="guardando()">
-        ✕ Cancelar
-      </button>
-    </div>
-  </div>
+    </app-modal>
+  }
 </div>

@@ -1,60 +1,100 @@
-<div class="ajustes-contenedor">
-  <div class="ajustes-encabezado">
-    <h2>⚙️ Ajustes de la Aplicación</h2>
-    <p class="ajustes-subtitulo">Configura los parámetros globales del sistema</p>
-  </div>
+<div class="page page-narrow">
+  <app-page-header titulo="Ajustes" subtitulo="Valores que usa toda la aplicación y los documentos PDF" />
 
-  <div *ngIf="cargando()" class="estado-cargando">
-    <p>Cargando ajustes...</p>
-  </div>
+  @if (cargando()) {
+    <span class="skeleton skeleton-block"></span>
+    <span class="skeleton skeleton-block"></span>
+  } @else {
+    <form class="stack" (ngSubmit)="guardar()" novalidate>
+      @if (error()) {
+        <div class="notice notice-bad" role="alert"><app-icon name="aviso" [size]="18" /> {{ error() }}</div>
+      }
 
-  <div *ngIf="!cargando()" class="ajustes-contenido">
-
-    <!-- Sección Fiscal -->
-    <div class="ajustes-seccion">
-      <div class="seccion-cabecera">
-        <span class="seccion-icono">💰</span>
-        <div>
-          <h3>Configuración Fiscal</h3>
-          <p class="seccion-desc">Parámetros aplicados a los presupuestos</p>
+      <section class="card">
+        <header class="card-header"><h2>Temporada de verano</h2></header>
+        <div class="card-body stack">
+          <p class="muted text-sm">
+            Decide qué frecuencia de limpieza se aplica a cada piscina. Fuera de estos meses se usa la de invierno.
+          </p>
+          <div class="form-grid">
+            <div class="field">
+              <label class="label" for="aj-ini">Empieza en</label>
+              <select id="aj-ini" name="mesInicio" class="select" [(ngModel)]="form.temporadaVerano.mesInicio">
+                @for (m of MESES; track m.valor) {
+                  <option [ngValue]="m.valor">{{ m.nombre }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="aj-fin">Termina en</label>
+              <select id="aj-fin" name="mesFin" class="select" [(ngModel)]="form.temporadaVerano.mesFin">
+                @for (m of MESES; track m.valor) {
+                  <option [ngValue]="m.valor">{{ m.nombre }}</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="months" aria-hidden="true">
+            @for (m of MESES; track m.valor) {
+              <span class="month" [class.is-summer]="esVerano(m.valor)">{{ m.nombre.slice(0, 3) }}</span>
+            }
+          </div>
+          <p class="text-sm"><strong>{{ resumenTemporada() }}</strong></p>
         </div>
+      </section>
+
+      <section class="card">
+        <header class="card-header"><h2>Fiscal</h2></header>
+        <div class="card-body">
+          <div class="field iva-field">
+            <label class="label" for="aj-iva">IVA por defecto</label>
+            <div class="input-group">
+              <input id="aj-iva" name="iva" type="number" inputmode="decimal" class="input" min="0" max="100" step="0.01" [(ngModel)]="form.iva" />
+              <span class="input-suffix">%</span>
+            </div>
+            <span class="hint">Se aplica a los presupuestos nuevos.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-header"><h2>Datos de la empresa</h2></header>
+        <div class="card-body stack">
+          <p class="muted text-sm">Aparecen en la cabecera de los informes y presupuestos en PDF.</p>
+          <div class="form-grid">
+            <div class="field">
+              <label class="label" for="aj-nombre">Nombre comercial</label>
+              <input id="aj-nombre" name="empNombre" class="input" [(ngModel)]="form.empresa.nombre" />
+            </div>
+            <div class="field">
+              <label class="label" for="aj-cif">CIF / NIF</label>
+              <input id="aj-cif" name="empCif" class="input" [(ngModel)]="form.empresa.cif" />
+            </div>
+            <div class="field span-all">
+              <label class="label" for="aj-dir">Dirección</label>
+              <input id="aj-dir" name="empDir" class="input" [(ngModel)]="form.empresa.direccion" />
+            </div>
+            <div class="field">
+              <label class="label" for="aj-tel">Teléfono</label>
+              <input id="aj-tel" name="empTel" type="tel" class="input" [(ngModel)]="form.empresa.telefono" />
+            </div>
+            <div class="field">
+              <label class="label" for="aj-email">Email</label>
+              <input id="aj-email" name="empEmail" type="email" class="input" [(ngModel)]="form.empresa.email" />
+            </div>
+            <div class="field">
+              <label class="label" for="aj-web">Web</label>
+              <input id="aj-web" name="empWeb" class="input" [(ngModel)]="form.empresa.web" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="action-bar">
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+          <app-icon name="guardar" [size]="18" /> {{ guardando() ? 'Guardando…' : 'Guardar ajustes' }}
+        </button>
       </div>
-
-      <div class="ajuste-fila">
-        <div class="ajuste-info">
-          <label class="ajuste-label" for="iva">IVA (%)</label>
-          <span class="ajuste-descripcion">Porcentaje de IVA que se aplicará en los presupuestos</span>
-        </div>
-        <div class="ajuste-control">
-          <input
-            id="iva"
-            type="number"
-            [ngModel]="iva()"
-            (ngModelChange)="iva.set($event)"
-            min="0"
-            max="100"
-            step="0.1"
-            class="input-ajuste"
-          />
-          <span class="input-sufijo">%</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Mensajes -->
-    <div *ngIf="error()" class="mensaje-error">
-      {{ error() }}
-    </div>
-    <div *ngIf="exito()" class="mensaje-exito">
-      ✓ Ajustes guardados correctamente
-    </div>
-
-    <!-- Guardar -->
-    <div class="ajustes-acciones">
-      <button class="btn-guardar" (click)="guardar()" [disabled]="guardando()">
-        {{ guardando() ? 'Guardando...' : '💾 Guardar Ajustes' }}
-      </button>
-    </div>
-
-  </div>
+    </form>
+  }
 </div>

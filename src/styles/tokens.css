@@ -1,0 +1,102 @@
+/*
+ * GestiPool — tokens del sistema "Gresite".
+ * Turquesa = marca, navegación y acción primaria. Aqua/ámbar/rojo/pizarra = estado.
+ * Un color, un significado. Retícula de 8 px (4 px solo para juntas).
+ */
+:root {
+  /* Marca y estructura */
+  --brand: #0e6e78;
+  --brand-strong: #0a5560;
+  --brand-deep: #08434b;
+  --brand-soft: #e3f3f4;
+  --brand-ink: #ffffff;
+  --lane: #0b1f24; /* línea de calle negra */
+
+  /* Superficies */
+  --ground: #f4fafa;
+  --surface: #ffffff;
+  --surface-2: #eef6f7;
+  --grout: #ffffff; /* junta del mosaico */
+  --line: #d5e4e6;
+  --line-strong: #b5cdd0;
+
+  /* Texto */
+  --ink: #0b1f24;
+  --ink-2: #3f575c;
+  --ink-3: #5e7479;
+  --ink-on-brand: #ffffff;
+  --ink-on-brand-2: #cde9eb;
+
+  /* Estado (teselas) */
+  --ok: #7fd1d8;
+  --ok-soft: #ddf3f5;
+  --ok-text: #0b4c53;
+  --warn: #e0a100;
+  --warn-soft: #fbefcf;
+  --warn-text: #6f4a00;
+  --bad: #c93a3a;
+  --bad-soft: #fbe3e1;
+  --bad-text: #a32020;
+  --off: #a9b6ba;
+  --off-soft: #e8eeef;
+  --off-text: #44575c;
+
+  /* Tipografía */
+  --font: 'Figtree Variable', 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-xs: 0.75rem;   /* 12 */
+  --fs-sm: 0.8125rem; /* 13 */
+  --fs-md: 0.9375rem; /* 15 */
+  --fs-base: 1rem;    /* 16 */
+  --fs-lg: 1.125rem;  /* 18 */
+  --fs-xl: 1.375rem;  /* 22 */
+  --fs-2xl: 1.75rem;  /* 28 */
+  --fs-3xl: 2.25rem;  /* 36 */
+  --fw-regular: 420;
+  --fw-medium: 560;
+  --fw-semibold: 650;
+  --fw-bold: 760;
+  --fw-black: 860;
+  --lh-tight: 1.15;
+  --lh-snug: 1.3;
+  --lh-body: 1.5;
+
+  /* Espaciado (retícula 8 px) */
+  --s-half: 4px;
+  --s-1: 8px;
+  --s-2: 16px;
+  --s-3: 24px;
+  --s-4: 32px;
+  --s-5: 40px;
+  --s-6: 48px;
+  --s-8: 64px;
+
+  /* Radios */
+  --r-tile: 3px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+
+  /* Profundidad */
+  --shadow-1: 0 1px 2px rgb(11 31 36 / 0.06), 0 1px 1px rgb(11 31 36 / 0.04);
+  --shadow-2: 0 2px 4px rgb(11 31 36 / 0.05), 0 8px 24px -8px rgb(11 31 36 / 0.16);
+  --shadow-3: 0 4px 8px rgb(11 31 36 / 0.08), 0 24px 48px -12px rgb(11 31 36 / 0.28);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand);
+
+  /* Movimiento */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+
+  /* Layout */
+  --rail-w: 248px;
+  --topbar-h: 56px;
+  --bottombar-h: 64px;
+  --content-max: 1280px;
+  --tap: 44px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}

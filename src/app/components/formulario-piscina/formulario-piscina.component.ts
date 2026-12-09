@@ -1,25 +1,14 @@
-import { Component, EventEmitter, Output, signal, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PiscinasService } from '../../services/piscinas.service';
 import { UsuariosService } from '../../services/usuarios.service';
-import { Piscina } from '../../models/piscina';
+import { FRECUENCIAS_LIMPIEZA, Piscina, TIPOS_PISCINA } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { aFecha, aInputFecha } from '../../utils/fechas';
 
-@Component({
-  selector: 'app-formulario-piscina',
-  standalone: true,
-  imports: [CommonModule, FormsModule],
-  templateUrl: './formulario-piscina.component.html',
-  styleUrls: ['./formulario-piscina.component.css']
-})
-export class FormularioPiscinaComponent implements OnInit {
-  @Output() piscinaAgregada = new EventEmitter<void>();
-
-  private piscinasService = inject(PiscinasService);
-  private usuariosService = inject(UsuariosService);
-
-  formulario = signal<Piscina>({
+function piscinaVacia(): Piscina {
+  return {
     nombre: '',
     ubicacion: '',
     capacidadLitros: 0,
@@ -39,134 +28,171 @@ export class FormularioPiscinaComponent implements OnInit {
     tecnicosAsignados: [],
     clienteId: '',
     clienteNombre: '',
-    cuota: 0
-  });
+    cuota: 0,
+    frecuenciaVerano: '1-semana',
+    frecuenciaInvierno: '2-mes',
+  };
+}
 
+@Component({
+  selector: 'app-formulario-piscina',
+  standalone: true,
+  imports: [FormsModule, IconComponent],
+  templateUrl: './formulario-piscina.component.html',
+  styleUrls: ['./formulario-piscina.component.css'],
+})
+export class FormularioPiscinaComponent implements OnInit {
+  /** Si se pasa una piscina, el formulario la edita en lugar de crear una nueva. */
+  piscina = input<Piscina | null>(null);
+  piscinaAgregada = output<void>();
+  /** Emite los cambios guardados (modo edición). */
+  piscinaGuardada = output<Partial<Piscina>>();
+  cancelar = output<void>();
+
+  private piscinasService = inject(PiscinasService);
+  private usuariosService = inject(UsuariosService);
+
+  protected readonly FRECUENCIAS = FRECUENCIAS_LIMPIEZA;
+  protected readonly TIPOS = TIPOS_PISCINA;
+
+  form: Piscina = piscinaVacia();
   tecnicos = signal<Usuario[]>([]);
   clientes = signal<Usuario[]>([]);
   tecnicosSeleccionados = signal<string[]>([]);
-  clienteSeleccionado = signal<string>('');
+  clienteSeleccionado = '';
   guardando = signal(false);
   error = signal<string | null>(null);
+  intentado = signal(false);
+
+  /** Fecha de última limpieza en formato de input (solo edición). */
+  ultimaLimpiezaInput = '';
+
+  get editando(): boolean {
+    return !!this.piscina()?.id;
+  }
 
   ngOnInit(): void {
-    this.cargarTecnicos();
-    this.cargarClientes();
-  }
-
-  cargarTecnicos(): void {
+    const p = this.piscina();
+    if (p) {
+      this.form = {
+        ...piscinaVacia(),
+        ...p,
+        fechaApertura: aInputFecha(p.fechaApertura) as any,
+        fechaCierre: aInputFecha(p.fechaCierre) as any,
+        frecuenciaVerano: p.frecuenciaVerano ?? '1-semana',
+        frecuenciaInvierno: p.frecuenciaInvierno ?? '2-mes',
+        algibonL: p.algibonL ?? 0,
+        bajaPHL: p.bajaPHL ?? 0,
+        cuota: p.cuota ?? 0,
+      };
+      this.ultimaLimpiezaInput = aInputFecha(p.ultimaLimpieza);
+      this.tecnicosSeleccionados.set([...(p.tecnicosAsignados ?? [])]);
+      this.clienteSeleccionado = p.clienteId ?? '';
+    }
     this.usuariosService.obtenerUsuarios().subscribe({
       next: (usuarios) => {
-        const tecnicos = usuarios.filter(u => u.rol === 'tecnico' && u.estado === 'activo');
-        this.tecnicos.set(tecnicos);
+        const activos = usuarios.filter((u) => u.estado === 'activo');
+        this.tecnicos.set(activos.filter((u) => u.rol === 'tecnico'));
+        this.clientes.set(activos.filter((u) => u.rol === 'cliente'));
       },
-      error: (error) => {
-        console.error('Error al cargar técnicos:', error);
-      }
-    });
-  }
-
-  cargarClientes(): void {
-    this.usuariosService.obtenerUsuarios().subscribe({
-      next: (usuarios) => {
-        const clientes = usuarios.filter(u => u.rol === 'cliente' && u.estado === 'activo');
-        this.clientes.set(clientes);
-      },
-      error: (error) => {
-        console.error('Error al cargar clientes:', error);
-      }
+      error: (error) => console.error('Error al cargar usuarios:', error),
     });
   }
 
   async enviarFormulario(): Promise<void> {
-    if (!this.validarFormulario()) {
-      return;
-    }
+    this.intentado.set(true);
+    if (!this.validarFormulario()) return;
 
     this.guardando.set(true);
     this.error.set(null);
 
     try {
-      const clienteId = this.clienteSeleccionado();
-      const clienteNombre = this.clientes().find(c => c.uid === clienteId)?.nombre || '';
-      
-      const piscinaData = {
-        ...this.formulario(),
+      const clienteNombre = this.clientes().find((c) => c.uid === this.clienteSeleccionado)?.nombre || '';
+      const original = this.piscina();
+      if (original?.id) {
+        const cambios = this.cambiosEdicion(original, clienteNombre);
+        await this.piscinasService.actualizarPiscina(original.id, cambios);
+        this.guardando.set(false);
+        this.piscinaGuardada.emit(cambios);
+        return;
+      }
+      await this.piscinasService.agregarPiscina({
+        ...this.form,
+        capacidadLitros: Number(this.form.capacidadLitros) || 0,
+        profundidadMaxima: Number(this.form.profundidadMaxima) || 0,
+        horasFiltracion: Number(this.form.horasFiltracion) || 0,
+        consumoSemanal: Number(this.form.consumoSemanal) || 0,
+        cuota: Number(this.form.cuota) || 0,
         tecnicosAsignados: this.tecnicosSeleccionados(),
-        clienteId: clienteId,
-        clienteNombre: clienteNombre
-      };
-      await this.piscinasService.agregarPiscina(piscinaData);
+        clienteId: this.clienteSeleccionado,
+        clienteNombre,
+      });
       this.piscinaAgregada.emit();
       this.limpiarFormulario();
     } catch (err) {
       console.error('Error al guardar piscina:', err);
-      this.error.set('Error al guardar la piscina. Por favor intenta de nuevo.');
+      this.error.set('No se pudo guardar la piscina. Inténtalo de nuevo.');
       this.guardando.set(false);
     }
   }
 
+  /** Campos editables; las fechas vacías se guardan como null. */
+  private cambiosEdicion(original: Piscina, clienteNombre: string): Partial<Piscina> {
+    const f = this.form;
+    const cambios: Partial<Piscina> = {
+      nombre: f.nombre.trim(),
+      ubicacion: f.ubicacion.trim(),
+      tipo: f.tipo,
+      cif: f.cif ?? '',
+      frecuenciaVerano: f.frecuenciaVerano,
+      frecuenciaInvierno: f.frecuenciaInvierno,
+      cuota: Number(f.cuota) || 0,
+      clienteId: this.clienteSeleccionado,
+      clienteNombre,
+      tecnicosAsignados: this.tecnicosSeleccionados(),
+      capacidadLitros: Number(f.capacidadLitros) || 0,
+      profundidadMaxima: Number(f.profundidadMaxima) || 0,
+      horasFiltracion: Number(f.horasFiltracion) || 0,
+      consumoSemanal: Number(f.consumoSemanal) || 0,
+      algibonL: Number(f.algibonL) || 0,
+      bajaPHL: Number(f.bajaPHL) || 0,
+      pHAgua: Number(f.pHAgua) || 0,
+      nivelCloro: Number(f.nivelCloro) || 0,
+      fechaApertura: (f.fechaApertura as any) || null,
+      fechaCierre: (f.fechaCierre as any) || null,
+      observaciones: f.observaciones ?? '',
+    };
+    // La última limpieza solo se reescribe si se ha cambiado (conserva la hora original).
+    if (this.ultimaLimpiezaInput && this.ultimaLimpiezaInput !== aInputFecha(original.ultimaLimpieza)) {
+      const d = aFecha(this.ultimaLimpiezaInput)!;
+      d.setHours(12);
+      cambios.ultimaLimpieza = d;
+    }
+    return cambios;
+  }
+
   validarFormulario(): boolean {
-    const form = this.formulario();
-    
-    if (!form.nombre.trim()) {
-      this.error.set('El nombre es requerido');
+    if (!this.form.nombre.trim()) {
+      this.error.set('Pon un nombre a la piscina.');
       return false;
     }
-
-    if (!form.ubicacion.trim()) {
-      this.error.set('La ubicación es requerida');
+    if (!this.form.ubicacion.trim()) {
+      this.error.set('Indica la ubicación de la piscina.');
       return false;
     }
-
+    this.error.set(null);
     return true;
   }
 
   limpiarFormulario(): void {
-    this.formulario.set({
-      nombre: '',
-      ubicacion: '',
-      capacidadLitros: 0,
-      profundidadMaxima: 0,
-      estado: 'abierta',
-      fechaCreacion: new Date(),
-      ultimaLimpieza: new Date(),
-      fechaApertura: undefined,
-      fechaCierre: undefined,
-      nivelCloro: 1.5,
-      pHAgua: 7.5,
-      horasFiltracion: 0,
-      consumoSemanal: 0,
-      cif: '',
-      tipo: 'comunidad',
-      observaciones: '',
-      tecnicosAsignados: [],
-      clienteId: '',
-      clienteNombre: ''
-    });
+    this.form = piscinaVacia();
     this.tecnicosSeleccionados.set([]);
-    this.clienteSeleccionado.set('');
+    this.clienteSeleccionado = '';
     this.guardando.set(false);
+    this.intentado.set(false);
   }
 
-  toggleTecnico(tecnicoUid: string): void {
-    const seleccionados = this.tecnicosSeleccionados();
-    if (seleccionados.includes(tecnicoUid)) {
-      this.tecnicosSeleccionados.set(seleccionados.filter(uid => uid !== tecnicoUid));
-    } else {
-      this.tecnicosSeleccionados.set([...seleccionados, tecnicoUid]);
-    }
-  }
-
-  esTecnicoSeleccionado(tecnicoUid: string): boolean {
-    return this.tecnicosSeleccionados().includes(tecnicoUid);
-  }
-
-  actualizarFormulario(campo: string, valor: any): void {
-    const form = this.formulario();
-    this.formulario.set({
-      ...form,
-      [campo]: valor
-    });
+  toggleTecnico(uid: string): void {
+    this.tecnicosSeleccionados.update((sel) => (sel.includes(uid) ? sel.filter((u) => u !== uid) : [...sel, uid]));
   }
 }

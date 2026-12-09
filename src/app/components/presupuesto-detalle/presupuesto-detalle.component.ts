@@ -40,7 +40,7 @@ export class PresupuestoDetalleComponent implements OnInit {
     if (id === 'nuevo') {
       this.esNuevo = true;
       this.presupuesto = {
-        piscinaId: '',
+        piscinaId: this.route.snapshot.queryParamMap.get('piscinaId') || '',
         fechaCreacion: new Date().toISOString().split('T')[0],
         descripcion: '',
         lineas: [],

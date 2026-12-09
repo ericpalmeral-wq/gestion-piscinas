@@ -97,12 +97,15 @@ export class PiscinasService {
   async actualizarPiscina(id: string, piscina: Partial<Piscina>): Promise<void> {
     try {
       const docRef = doc(this.firestore, this.coleccion, id);
+      // Solo se tocan las fechas que vienen en el cambio: una actualización parcial
+      // (p. ej. solo cloro y pH) no debe borrar las fechas de apertura/cierre.
+      const aTexto = (v: unknown) => (v instanceof Date ? v.toISOString() : (v ?? null));
       await updateDoc(docRef, sinUndefined({
         ...piscina,
         ...(piscina.fechaCreacion instanceof Date && { fechaCreacion: piscina.fechaCreacion.toISOString() }),
         ...(piscina.ultimaLimpieza instanceof Date && { ultimaLimpieza: piscina.ultimaLimpieza.toISOString() }),
-        fechaApertura: piscina.fechaApertura instanceof Date ? piscina.fechaApertura.toISOString() : (piscina.fechaApertura ?? null),
-        fechaCierre: piscina.fechaCierre instanceof Date ? piscina.fechaCierre.toISOString() : (piscina.fechaCierre ?? null)
+        ...('fechaApertura' in piscina && { fechaApertura: aTexto(piscina.fechaApertura) }),
+        ...('fechaCierre' in piscina && { fechaCierre: aTexto(piscina.fechaCierre) }),
       }));
     } catch (error) {
       console.error('Error al actualizar piscina:', error);
@@ -153,6 +156,13 @@ export class PiscinasService {
    */
   async eliminarPiscina(id: string): Promise<void> {
     try {
+      // Firestore no borra las subcolecciones: primero los componentes y su historial.
+      const componentes = await getDocs(collection(this.firestore, this.coleccion, id, 'componentes'));
+      for (const c of componentes.docs) {
+        const intervenciones = await getDocs(collection(c.ref, 'intervenciones'));
+        await Promise.all(intervenciones.docs.map((i) => deleteDoc(i.ref)));
+        await deleteDoc(c.ref);
+      }
       const docRef = doc(this.firestore, this.coleccion, id);
       await deleteDoc(docRef);
     } catch (error) {

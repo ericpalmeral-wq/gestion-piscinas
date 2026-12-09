@@ -1,38 +1,183 @@
 rules_version = '2';
 
+// ===============================================================
+// Modelo de datos supuesto (solo rutas nuevas; las existentes no cambian)
+// ===============================================================
+//
+// Subcolección: piscinas/{piscinaId}/componentes/{componenteId}
+//   - piscinaId: string (obligatorio, = {piscinaId}, inmutable)
+//   - tipo: 'filtro'|'bomba'|'clorador'|'dosificador'|'cuadro'|'foco'|'skimmer'|'otro'
+//   - nombre: string 1..120 (obligatorio)
+//   - estado: 'ok'|'revisar'|'averiado'|'sustituido' (obligatorio)
+//   - marca, modelo, numeroSerie: string ≤120 (opcional)
+//   - notas: string ≤2000 (opcional)
+//   - fechaInstalacion, garantiaHasta, proximaRevision, ultimaIntervencion:
+//       string ISO 'YYYY-MM-DD…' o null (opcional)
+//   - fechaCreacion: string ISO (obligatorio, inmutable)
+//   - fechaActualizacion: string ISO (obligatorio)
+//
+// Subcolección: .../componentes/{componenteId}/intervenciones/{intervencionId}
+//   - fecha: string ISO (obligatorio)
+//   - tipo: 'revision'|'reparacion'|'sustitucion'|'limpieza'|'instalacion'
+//   - descripcion: string 1..2000 (obligatorio)
+//   - tecnicoId, tecnicoNombre: string ≤200 (opcional)
+//   - coste: number ≥ 0 o null (opcional)
+//   - estadoResultante: estado de componente (opcional)
+//   Las intervenciones no se editan: solo se crean, leen y borran.
+//
+// Documento: configuracion/global
+//   - iva: number 0..100 (opcional)
+//   - temporadaVerano: map { mesInicio, mesFin: 1..12 } (opcional)
+//   - empresa: map { nombre, cif, direccion, telefono, email, web } (opcional)
+//
+// Colección: plantillas-mantenimiento/{plantillaId}
+//   - nombre: string 1..120 (obligatorio)
+//   - textos (introduccion, condiciones, formaPago, duracionContrato, notas, pie):
+//       string ≤5000 (opcional)
+//   - servicios: lista ≤60 de string (opcional)
+//   - predeterminada: bool (opcional)
+//   - fechaCreacion, fechaActualizacion: string (opcional)
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
+    // ---------- Helpers ----------
     function estaAutenticado() {
       return request.auth != null;
     }
-    
+
+    function datos() {
+      return request.resource.data;
+    }
+
+    function textoOpcional(campo, max) {
+      return !(campo in datos()) || (datos()[campo] is string && datos()[campo].size() <= max);
+    }
+
+    function fechaOpcional(campo) {
+      return !(campo in datos()) || datos()[campo] == null ||
+        (datos()[campo] is string && datos()[campo].matches('^\\d{4}-\\d{2}-\\d{2}.*') && datos()[campo].size() <= 40);
+    }
+
+    function mesValido(m) {
+      return m is int && m >= 1 && m <= 12;
+    }
+
+    // ---------- Validadores de dominio ----------
+    function esComponenteValido(piscinaId) {
+      return datos().keys().hasAll(['piscinaId', 'tipo', 'nombre', 'estado', 'fechaCreacion', 'fechaActualizacion']) &&
+        datos().keys().hasOnly(['piscinaId', 'tipo', 'nombre', 'marca', 'modelo', 'numeroSerie',
+          'fechaInstalacion', 'garantiaHasta', 'proximaRevision', 'estado', 'notas',
+          'ultimaIntervencion', 'fechaCreacion', 'fechaActualizacion']) &&
+        datos().piscinaId == piscinaId &&
+        datos().tipo in ['filtro', 'bomba', 'clorador', 'dosificador', 'cuadro', 'foco', 'skimmer', 'otro'] &&
+        datos().nombre is string && datos().nombre.size() > 0 && datos().nombre.size() <= 120 &&
+        datos().estado in ['ok', 'revisar', 'averiado', 'sustituido'] &&
+        textoOpcional('marca', 120) && textoOpcional('modelo', 120) &&
+        textoOpcional('numeroSerie', 120) && textoOpcional('notas', 2000) &&
+        fechaOpcional('fechaInstalacion') && fechaOpcional('garantiaHasta') &&
+        fechaOpcional('proximaRevision') && fechaOpcional('ultimaIntervencion') &&
+        datos().fechaCreacion is string && datos().fechaCreacion.size() <= 40 &&
+        datos().fechaActualizacion is string && datos().fechaActualizacion.size() <= 40;
+    }
+
+    function esIntervencionValida() {
+      return datos().keys().hasAll(['fecha', 'tipo', 'descripcion']) &&
+        datos().keys().hasOnly(['fecha', 'tipo', 'descripcion', 'tecnicoId', 'tecnicoNombre', 'coste', 'estadoResultante']) &&
+        datos().fecha is string && datos().fecha.matches('^\\d{4}-\\d{2}-\\d{2}.*') && datos().fecha.size() <= 40 &&
+        datos().tipo in ['revision', 'reparacion', 'sustitucion', 'limpieza', 'instalacion'] &&
+        datos().descripcion is string && datos().descripcion.size() > 0 && datos().descripcion.size() <= 2000 &&
+        textoOpcional('tecnicoId', 200) && textoOpcional('tecnicoNombre', 200) &&
+        (!('coste' in datos()) || datos().coste == null || (datos().coste is number && datos().coste >= 0 && datos().coste < 1000000)) &&
+        (!('estadoResultante' in datos()) || datos().estadoResultante in ['ok', 'revisar', 'averiado', 'sustituido']);
+    }
+
+    function esConfiguracionValida() {
+      // Sin lista cerrada de campos: el documento ya existe en producción y puede tener otros.
+      return (!('iva' in datos()) || (datos().iva is number && datos().iva >= 0 && datos().iva <= 100)) &&
+        (!('temporadaVerano' in datos()) || (
+          datos().temporadaVerano is map &&
+          datos().temporadaVerano.keys().hasOnly(['mesInicio', 'mesFin']) &&
+          mesValido(datos().temporadaVerano.mesInicio) && mesValido(datos().temporadaVerano.mesFin))) &&
+        (!('empresa' in datos()) || (
+          datos().empresa is map &&
+          datos().empresa.keys().hasOnly(['nombre', 'cif', 'direccion', 'telefono', 'email', 'web'])));
+    }
+
+    function esPlantillaValida() {
+      return datos().keys().hasAll(['nombre']) &&
+        datos().keys().hasOnly(['nombre', 'predeterminada', 'introduccion', 'servicios', 'condiciones',
+          'formaPago', 'duracionContrato', 'notas', 'pie', 'fechaCreacion', 'fechaActualizacion']) &&
+        datos().nombre is string && datos().nombre.size() > 0 && datos().nombre.size() <= 120 &&
+        (!('predeterminada' in datos()) || datos().predeterminada is bool) &&
+        textoOpcional('introduccion', 5000) && textoOpcional('condiciones', 5000) &&
+        textoOpcional('formaPago', 5000) && textoOpcional('duracionContrato', 5000) &&
+        textoOpcional('notas', 5000) && textoOpcional('pie', 5000) &&
+        textoOpcional('fechaCreacion', 40) && textoOpcional('fechaActualizacion', 40) &&
+        (!('servicios' in datos()) || (datos().servicios is list && datos().servicios.size() <= 60));
+    }
+
+    // ---------- Colecciones existentes (sin cambios) ----------
     match /usuarios/{userId} {
       allow read, write: if estaAutenticado();
     }
-    
+
     match /piscinas/{piscinaId} {
       allow read, write: if estaAutenticado();
+
+      // Equipos de la piscina (filtro, bomba, clorador…)
+      match /componentes/{componenteId} {
+        allow read: if estaAutenticado();
+        allow create: if estaAutenticado() && esComponenteValido(piscinaId) &&
+          exists(/databases/$(database)/documents/piscinas/$(piscinaId));
+        allow update: if estaAutenticado() && esComponenteValido(piscinaId) &&
+          datos().fechaCreacion == resource.data.fechaCreacion;
+        allow delete: if estaAutenticado();
+
+        // Historial de intervenciones: no se editan, solo se crean o borran
+        match /intervenciones/{intervencionId} {
+          allow read, delete: if estaAutenticado();
+          allow create: if estaAutenticado() && esIntervencionValida();
+        }
+      }
     }
-    
+
+    // Consulta de grupo collectionGroup('componentes') para los avisos de revisión
+    match /{path=**}/componentes/{componenteId} {
+      allow read: if estaAutenticado();
+    }
+
     match /informes/{informeId} {
       allow read, write: if estaAutenticado();
     }
-    
+
     match /presupuestos/{presupuestoId} {
       allow read, write: if estaAutenticado();
     }
-    
+
     match /tareas/{tareaId} {
       allow read, write: if estaAutenticado();
     }
-    
+
     match /libros/{libroId} {
       allow read, write: if estaAutenticado();
     }
-    
+
     match /presupuestos-mantenimiento/{presupuestoId} {
       allow read, write: if estaAutenticado();
+    }
+
+    // Ajustes de la aplicación (configuracion/global): IVA, temporada, empresa
+    match /configuracion/{docId} {
+      allow read: if estaAutenticado();
+      allow create, update: if estaAutenticado() && esConfiguracionValida();
+    }
+
+    // Plantillas de presupuestos de mantenimiento
+    match /plantillas-mantenimiento/{plantillaId} {
+      allow read, delete: if estaAutenticado();
+      allow create, update: if estaAutenticado() && esPlantillaValida();
     }
   }
 }

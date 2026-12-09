@@ -64,7 +64,9 @@ export class PresupuestosService {
       fechaCreacion: data['fechaCreacion'],
       descripcion: data['descripcion'],
       lineas: data['lineas'] || [],
-      estado: typeof data['estado'] === 'string' ? data['estado'] : 'pendiente'
+      estado: typeof data['estado'] === 'string' ? data['estado'] : 'pendiente',
+      // Los presupuestos antiguos no guardaban IVA: se deja sin definir para no inventarlo.
+      iva: typeof data['iva'] === 'number' ? data['iva'] : undefined
     } as Presupuesto;
   }
 
