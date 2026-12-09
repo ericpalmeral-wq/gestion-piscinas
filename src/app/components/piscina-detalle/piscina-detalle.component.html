@@ -317,10 +317,17 @@
           <section class="stack">
             <div class="section-head">
               <h2 class="section-title">Informe técnico</h2>
-              @if (esAdmin() && informe()) {
-                <a class="btn" [routerLink]="['/informes', informe()!.id]">
-                  <app-icon name="editar" [size]="18" /> Editar informe
-                </a>
+              @if (informe()) {
+                <div class="cluster">
+                  <button type="button" class="btn" (click)="descargarInforme()" [disabled]="generandoInforme()">
+                    <app-icon name="descargar" [size]="18" /> {{ generandoInforme() ? 'Generando…' : 'Descargar PDF' }}
+                  </button>
+                  @if (esAdmin()) {
+                    <a class="btn" [routerLink]="['/informes', informe()!.id]">
+                      <app-icon name="editar" [size]="18" /> Editar informe
+                    </a>
+                  }
+                </div>
               }
             </div>
 

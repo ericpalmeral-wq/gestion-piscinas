@@ -8,6 +8,7 @@ import { AuthService } from '../../services/auth.service';
 import { AJUSTES_POR_DEFECTO, AjustesService } from '../../services/ajustes.service';
 import { PresupuestosService } from '../../services/presupuestos.service';
 import { InformesService } from '../../services/informes.service';
+import { InformePdfService } from '../../services/informe-pdf.service';
 import { TareasService } from '../../services/tareas.service';
 import { Piscina } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
@@ -70,6 +71,7 @@ export class PiscinaDetalleComponent implements OnInit {
   private ajustesService = inject(AjustesService);
   private presupuestosService = inject(PresupuestosService);
   private informesService = inject(InformesService);
+  private informePdf = inject(InformePdfService);
   private tareasService = inject(TareasService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
@@ -106,6 +108,7 @@ export class PiscinaDetalleComponent implements OnInit {
 
   informe = signal<Informe | null>(null);
   cargandoInforme = signal(false);
+  generandoInforme = signal(false);
 
   tareas = signal<Tarea[]>([]);
   cargandoTareas = signal(false);
@@ -268,6 +271,20 @@ export class PiscinaDetalleComponent implements OnInit {
         this.toast.error('No se pudieron cargar los presupuestos');
       },
     });
+  }
+
+  async descargarInforme(): Promise<void> {
+    const inf = this.informe();
+    const p = this.piscina();
+    if (!inf || !p) return;
+    this.generandoInforme.set(true);
+    try {
+      await this.informePdf.descargar(inf, { nombre: p.nombre, ubicacion: p.ubicacion });
+    } catch {
+      this.toast.error('No se pudo generar el PDF');
+    } finally {
+      this.generandoInforme.set(false);
+    }
   }
 
   cargarInforme(id: string): void {
