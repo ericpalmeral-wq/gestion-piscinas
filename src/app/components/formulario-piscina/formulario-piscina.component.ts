@@ -7,6 +7,10 @@ import { Usuario } from '../../models/usuario';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { aFecha, aInputFecha } from '../../utils/fechas';
 
+function numeroOpcional(v: unknown): number | undefined {
+  return v === null || v === undefined || v === '' || isNaN(Number(v)) ? undefined : Number(v);
+}
+
 function piscinaVacia(): Piscina {
   return {
     nombre: '',
@@ -156,8 +160,9 @@ export class FormularioPiscinaComponent implements OnInit {
       consumoSemanal: Number(f.consumoSemanal) || 0,
       algibonL: Number(f.algibonL) || 0,
       bajaPHL: Number(f.bajaPHL) || 0,
-      pHAgua: Number(f.pHAgua) || 0,
-      nivelCloro: Number(f.nivelCloro) || 0,
+      // Sin lectura se deja vacío: 0 se mostraría como «fuera de rango».
+      pHAgua: numeroOpcional(f.pHAgua),
+      nivelCloro: numeroOpcional(f.nivelCloro),
       fechaApertura: (f.fechaApertura as any) || null,
       fechaCierre: (f.fechaCierre as any) || null,
       observaciones: f.observaciones ?? '',

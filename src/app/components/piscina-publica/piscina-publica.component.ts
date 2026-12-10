@@ -33,6 +33,14 @@ export class PiscinaPublicaComponent implements OnInit {
     return !!p && !parametrosFueraDeRango(p);
   });
 
+  /** Lecturas que faltan, para no anunciar «agua en buen estado» sin haber medido. */
+  lecturasQueFaltan = computed(() => {
+    const p = this.piscina();
+    if (!p) return [];
+    const falta = (v: unknown) => v === null || v === undefined;
+    return [falta(p.pHAgua) && 'pH', falta(p.nivelCloro) && 'cloro'].filter((x): x is string => !!x);
+  });
+
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) {
@@ -45,8 +53,6 @@ export class PiscinaPublicaComponent implements OnInit {
         this.piscina.set({
           ...p,
           ultimaLimpieza: aFecha(p.ultimaLimpieza),
-          nivelCloro: p.nivelCloro ?? 0,
-          pHAgua: p.pHAgua ?? 0,
           estado: p.estado ?? 'abierta',
         });
         this.cargando.set(false);

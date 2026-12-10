@@ -26,12 +26,15 @@ export class AjustesComponent implements OnInit {
   form: Ajustes = normalizarAjustes(null);
 
   ngOnInit(): void {
-    this.ajustesService.obtenerAjustes().subscribe({
+    this.ajustesService.obtenerAjustesOError().subscribe({
       next: (a) => {
         this.form = structuredClone(a);
         this.cargando.set(false);
       },
-      error: () => this.cargando.set(false),
+      error: () => {
+        this.error.set('No se pudieron cargar los ajustes guardados. Se muestran los valores por defecto: revisa antes de guardar.');
+        this.cargando.set(false);
+      },
     });
   }
 
@@ -46,8 +49,9 @@ export class AjustesComponent implements OnInit {
   }
 
   async guardar(): Promise<void> {
-    const iva = Number(this.form.iva);
-    if (isNaN(iva) || iva < 0 || iva > 100) {
+    const ivaCrudo = this.form.iva as unknown;
+    const iva = Number(ivaCrudo);
+    if (ivaCrudo === null || ivaCrudo === '' || isNaN(iva) || iva < 0 || iva > 100) {
       this.error.set('El IVA debe ser un número entre 0 y 100.');
       return;
     }

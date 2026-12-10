@@ -43,7 +43,8 @@ export class LibrosService {
       map((snapshot) => {
         return snapshot.docs.map((doc) => ({
           id: doc.id,
-          ...doc.data()
+          incidencias: [],
+          ...(doc.data() as Partial<Libro>)
         } as Libro));
       })
     );
@@ -64,7 +65,8 @@ export class LibrosService {
         const doc = snapshot.docs[0];
         return {
           id: doc.id,
-          ...doc.data()
+          incidencias: [],
+          ...(doc.data() as Partial<Libro>)
         } as Libro;
       }),
       catchError((error) => {
@@ -84,7 +86,8 @@ export class LibrosService {
         if (docSnap.exists()) {
           return {
             id: docSnap.id,
-            ...docSnap.data()
+            incidencias: [],
+            ...(docSnap.data() as Partial<Libro>)
           } as Libro;
         }
         return null;

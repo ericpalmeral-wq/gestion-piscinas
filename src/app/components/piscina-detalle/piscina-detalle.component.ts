@@ -240,8 +240,6 @@ export class PiscinaDetalleComponent implements OnInit {
           fechaCreacion: aFecha(p.fechaCreacion) ?? new Date(),
           ultimaLimpieza: aFecha(p.ultimaLimpieza) ?? null,
           horasFiltracion: p.horasFiltracion ?? 0,
-          nivelCloro: p.nivelCloro ?? 0,
-          pHAgua: p.pHAgua ?? 0,
           tipo: p.tipo ?? 'comunidad',
           estado: p.estado ?? 'abierta',
         });

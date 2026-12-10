@@ -37,6 +37,18 @@
             <span>Fuera de temporada o cerrada temporalmente.</span>
           </div>
         </div>
+      } @else if (aguaCorrecta() && lecturasQueFaltan().length) {
+        <div class="pp-status is-off" role="status">
+          <span class="pp-status-tile" aria-hidden="true"></span>
+          <div>
+            <strong>Sin medición reciente</strong>
+            <span>
+              {{ lecturasQueFaltan().length === 2
+                ? 'Aún no hay lecturas de pH y cloro registradas. Consulta al personal si tienes dudas.'
+                : 'Falta la lectura de ' + lecturasQueFaltan()[0] + '. Consulta al personal si tienes dudas.' }}
+            </span>
+          </div>
+        </div>
       } @else {
         <div class="pp-status" [class.is-bad]="!aguaCorrecta()" role="status">
           <span class="pp-status-tile" aria-hidden="true"></span>

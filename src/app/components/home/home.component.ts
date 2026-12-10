@@ -464,10 +464,18 @@ export class HomeComponent implements OnInit {
     const piscina = this.piscinaTecnico();
     if (!piscina?.id) return;
 
-    const cambios = {
-      nivelCloro: Number(this.cloroEditado),
-      pHAgua: Number(this.phEditado),
-    };
+    // Un campo vacío no es una lectura de 0: solo se guarda lo que se ha medido.
+    const leer = (v: unknown): number | undefined =>
+      v === null || v === undefined || v === '' || isNaN(Number(v)) ? undefined : Number(v);
+    const cloro = leer(this.cloroEditado);
+    const ph = leer(this.phEditado);
+    if (cloro === undefined && ph === undefined) {
+      this.toast.error('Introduce el cloro o el pH');
+      return;
+    }
+    const cambios: Partial<Piscina> = {};
+    if (cloro !== undefined) cambios.nivelCloro = cloro;
+    if (ph !== undefined) cambios.pHAgua = ph;
 
     this.actualizandoPiscina.set(piscina.id);
     try {
@@ -487,8 +495,8 @@ export class HomeComponent implements OnInit {
           fecha: hoyISO(ahora),
           hora: `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`,
           idVaso: piscina.id || 'vaso-principal',
-          ph: cambios.pHAgua ?? 7.4,
-          desinfectanteResidualLibreMgL: cambios.nivelCloro ?? 1.0,
+          ph: cambios.pHAgua ?? piscina.pHAgua ?? 7.4,
+          desinfectanteResidualLibreMgL: cambios.nivelCloro ?? piscina.nivelCloro ?? 1.0,
           desinfectanteResidualCombinadoMgL: parseFloat((Math.random() * 0.4).toFixed(2)),
           turbidezNTU: parseFloat((0.2 + Math.random() * 0.3).toFixed(2)),
           transparenciaCorrecta: true,

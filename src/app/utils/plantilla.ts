@@ -53,7 +53,7 @@ const RE_VARIABLE = /\{\{\s*(\w+)\s*\}\}/g;
 
 /** Sustituye las variables; las que no tienen valor se dejan como {{variable}}. */
 export function resolverTexto(texto: string, ctx: ContextoPlantilla): string {
-  return (texto ?? '').replace(RE_VARIABLE, (m, clave: string) => ctx[clave] || m);
+  return (texto ?? '').replace(RE_VARIABLE, (m, clave: string) => (Object.hasOwn(ctx, clave) && ctx[clave]) || m);
 }
 
 /** Igual que resolverTexto pero marca las variables sin valor, para resaltarlas en la vista previa. */
@@ -62,7 +62,7 @@ export function fragmentar(texto: string, ctx: ContextoPlantilla): Fragmento[] {
   let ultimo = 0;
   for (const m of (texto ?? '').matchAll(RE_VARIABLE)) {
     if (m.index! > ultimo) res.push({ texto: texto.slice(ultimo, m.index) });
-    const valor = ctx[m[1]];
+    const valor = Object.hasOwn(ctx, m[1]) ? ctx[m[1]] : '';
     res.push(valor ? { texto: valor } : { texto: m[1], falta: true });
     ultimo = m.index! + m[0].length;
   }

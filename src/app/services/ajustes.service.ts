@@ -60,11 +60,23 @@ export class AjustesService {
       const docRef = doc(this.firestore, DOC_PATH);
       this.cache$ = from(getDoc(docRef)).pipe(
         map((snap) => normalizarAjustes(snap.exists() ? (snap.data() as Partial<Ajustes>) : null)),
-        catchError(() => of(normalizarAjustes(null))),
+        catchError(() => {
+          // No se guarda en caché: el siguiente intento vuelve a leer. Quien necesite
+          // saber que falló (la pantalla de Ajustes) usa obtenerAjustesOError().
+          this.cache$ = null;
+          return of(normalizarAjustes(null));
+        }),
         shareReplay(1),
       );
     }
     return this.cache$;
+  }
+
+  /** Como obtenerAjustes pero propaga el error, para no editar valores por defecto creyendo que son los reales. */
+  obtenerAjustesOError(): Observable<Ajustes> {
+    return from(getDoc(doc(this.firestore, DOC_PATH))).pipe(
+      map((snap) => normalizarAjustes(snap.exists() ? (snap.data() as Partial<Ajustes>) : null)),
+    );
   }
 
   async guardarAjustes(ajustes: Ajustes): Promise<void> {

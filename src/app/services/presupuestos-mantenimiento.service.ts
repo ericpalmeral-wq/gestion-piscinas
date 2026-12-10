@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import {
-  Firestore, addDoc, collection, deleteDoc, doc, getDoc, getDocs, updateDoc, writeBatch,
+  Firestore, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, updateDoc, writeBatch,
 } from '@angular/fire/firestore';
 import { Observable, from, map } from 'rxjs';
 import {
@@ -10,6 +10,7 @@ import { PlantillaMantenimiento, TEXTOS_VACIOS } from '../models/plantilla-mante
 
 const COL_PRESUPUESTOS = 'presupuestos-mantenimiento';
 const COL_PLANTILLAS = 'plantillas-mantenimiento';
+const OPCIONALES_PM = ['plantillaId', 'plantillaNombre', 'piscinaId', 'piscinaNombre', 'frecuenciaVerano', 'frecuenciaInvierno'];
 
 /** Quita claves undefined (Firestore no las admite) de forma recursiva en objetos planos. */
 function limpiar<T>(obj: T): T {
@@ -85,10 +86,12 @@ export class PresupuestosMantenimientoService {
 
   actualizarPresupuesto(id: string, cambios: Partial<PresupuestoMantenimiento>): Promise<void> {
     const { id: _id, numero: _n, fechaCreacion: _fc, ...resto } = cambios;
-    return updateDoc(
-      doc(this.firestore, COL_PRESUPUESTOS, id),
-      limpiar({ ...resto, fechaActualizacion: new Date().toISOString() }) as Record<string, unknown>,
-    );
+    const datos = limpiar({ ...resto, fechaActualizacion: new Date().toISOString() }) as Record<string, unknown>;
+    // Un opcional que se ha quitado (p. ej. «sin piscina») se borra; si no, Firestore conservaría el valor anterior.
+    for (const campo of OPCIONALES_PM) {
+      if (campo in cambios && (cambios as Record<string, unknown>)[campo] === undefined) datos[campo] = deleteField();
+    }
+    return updateDoc(doc(this.firestore, COL_PRESUPUESTOS, id), datos);
   }
 
   eliminarPresupuesto(id: string): Promise<void> {
