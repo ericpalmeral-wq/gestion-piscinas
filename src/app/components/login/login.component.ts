@@ -23,6 +23,8 @@ export class LoginComponent {
   cargando = signal<boolean>(false);
   error = signal<string>('');
   mostrarPassword = signal<boolean>(false);
+  aviso = signal<string>('');
+  enviandoRecuperacion = signal<boolean>(false);
 
   readonly teselas = Array.from({ length: 360 }, (_, i) => PATRON[(i * 7 + Math.floor(i / 17)) % PATRON.length]);
 
@@ -33,6 +35,7 @@ export class LoginComponent {
 
     this.cargando.set(true);
     this.error.set('');
+    this.aviso.set('');
 
     try {
       await this.authService.login(this.email, this.password);
@@ -71,6 +74,41 @@ export class LoginComponent {
       return false;
     }
     return true;
+  }
+
+  async recuperarContrasena(): Promise<void> {
+    if (this.enviandoRecuperacion()) {
+      return;
+    }
+    this.aviso.set('');
+    if (!this.email || !this.esEmailValido(this.email.trim())) {
+      this.error.set('Escribe tu email arriba y vuelve a pulsar «¿Has olvidado tu contraseña?».');
+      return;
+    }
+    this.error.set('');
+    this.enviandoRecuperacion.set(true);
+    try {
+      await this.authService.enviarEmailRecuperacion(this.email);
+      this.mostrarAvisoEnviado();
+    } catch (err: any) {
+      const msg: string = err?.code || err?.message || '';
+      if (msg.includes('user-not-found')) {
+        // No decimos si la cuenta existe: el mensaje es el mismo.
+        this.mostrarAvisoEnviado();
+      } else if (msg.includes('too-many-requests')) {
+        this.error.set('Demasiados intentos. Espera unos minutos y vuelve a probar.');
+      } else {
+        this.error.set('No se pudo enviar el email. Inténtalo de nuevo.');
+      }
+    } finally {
+      this.enviandoRecuperacion.set(false);
+    }
+  }
+
+  private mostrarAvisoEnviado(): void {
+    this.aviso.set(
+      `Si ${this.email.trim()} tiene cuenta, le hemos enviado un email para elegir una contraseña nueva. Mira también en correo no deseado.`
+    );
   }
 
   esEmailValido(email: string): boolean {

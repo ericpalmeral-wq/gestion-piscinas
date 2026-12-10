@@ -147,3 +147,19 @@
 .help {
   text-align: center;
 }
+.olvido {
+  align-self: flex-end;
+  margin-top: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+.olvido:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

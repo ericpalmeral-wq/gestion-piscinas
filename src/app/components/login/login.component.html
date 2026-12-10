@@ -27,6 +27,12 @@
             <span>{{ error() }}</span>
           </div>
         }
+        @if (aviso()) {
+          <div class="notice notice-ok" role="status">
+            <app-icon name="email" [size]="18" />
+            <span>{{ aviso() }}</span>
+          </div>
+        }
 
         <div class="field">
           <label class="label" for="email">Email</label>
@@ -68,6 +74,14 @@
               <app-icon [name]="mostrarPassword() ? 'candado' : 'ver'" [size]="18" />
             </button>
           </div>
+          <button
+            type="button"
+            class="olvido text-sm"
+            (click)="recuperarContrasena()"
+            [disabled]="cargando() || enviandoRecuperacion()"
+          >
+            {{ enviandoRecuperacion() ? 'Enviando…' : '¿Has olvidado tu contraseña?' }}
+          </button>
         </div>
 
         <button type="submit" class="btn btn-primary btn-block" [disabled]="cargando()">

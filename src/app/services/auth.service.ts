@@ -6,6 +6,7 @@ import {
   user,
   User,
   updatePassword,
+  sendPasswordResetEmail,
   EmailAuthProvider,
   reauthenticateWithCredential
 } from '@angular/fire/auth';
@@ -132,5 +133,11 @@ export class AuthService {
     const credencial = EmailAuthProvider.credential(firebaseUser.email, contrasenaActual);
     await reauthenticateWithCredential(firebaseUser, credencial);
     await updatePassword(firebaseUser, contrasenaNueva);
+  }
+
+  /** Envía el email de Firebase para elegir una contraseña nueva, en español. */
+  async enviarEmailRecuperacion(email: string): Promise<void> {
+    this.auth.languageCode = 'es';
+    await sendPasswordResetEmail(this.auth, email.trim().toLowerCase());
   }
 }
