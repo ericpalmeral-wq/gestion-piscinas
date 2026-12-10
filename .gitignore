@@ -49,3 +49,12 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Emuladores de Firebase
+firestore-debug.log
+ui-debug.log
+firebase-debug.log
+.playwright-mcp/
+
+# Copia de la conexión a ejl-gestipool (proyecto anterior)
+src/environments/firebase.config.ejl-gestipool.ts

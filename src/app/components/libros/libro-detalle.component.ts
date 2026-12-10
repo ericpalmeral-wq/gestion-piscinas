@@ -14,17 +14,21 @@ import {
   Incidencia,
   TratamientoAgua,
   MantenimientoInstalacion,
-  DatoVaso
+  DatoVaso,
+  numeroDeMediciones
 } from '../../models/libro';
 import { Piscina } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { ConfirmService } from '../../shared/ui/confirm.service';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 @Component({
   selector: 'app-libro-detalle',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [CommonModule, RouterLink, FormsModule, IconComponent],
   templateUrl: './libro-detalle.component.html',
   styleUrls: ['./libro-detalle.component.css']
 })
@@ -33,6 +37,8 @@ export class LibroDetalleComponent implements OnInit {
   private librosService = inject(LibrosService);
   private piscinasService = inject(PiscinasService);
   private authService = inject(AuthService);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
 
   libro = signal<Libro | null>(null);
   piscina = signal<Piscina | null>(null);
@@ -130,7 +136,7 @@ export class LibroDetalleComponent implements OnInit {
 
   puedeEditar(): boolean {
     const rol = this.usuarioActual()?.rol;
-    return rol === 'administrador' || rol === 'tecnico';
+    return rol === 'administrador' || rol === 'gestor' || rol === 'tecnico';
   }
 
   // ===== Descargar PDF =====
@@ -284,7 +290,7 @@ export class LibroDetalleComponent implements OnInit {
           c.desinfectanteResidualCombinadoMgL?.toString() || '-',
           c.turbidezNTU?.toString() || '-',
           c.temperaturaAguaC?.toString() || '-',
-          c.transparenciaCorrecta ? 'Sí' : 'No'
+          c.transparenciaCorrecta === undefined ? '-' : c.transparenciaCorrecta ? 'Sí' : 'No'
         ]);
         
         autoTable(doc, {
@@ -357,7 +363,7 @@ export class LibroDetalleComponent implements OnInit {
           c.turbidezNTU?.toString() || '-',
           c.eColiUfc100ml?.toString() || '-',
           c.pseudomonasAeruginosaUfc100ml?.toString() || '-',
-          c.resultadoConforme ? 'Sí' : 'No',
+          c.resultadoConforme === undefined ? '-' : c.resultadoConforme ? 'Sí' : 'No',
           c.laboratorio || '-'
         ]);
         
@@ -606,7 +612,14 @@ export class LibroDetalleComponent implements OnInit {
   }
 
   async eliminarVaso(idVaso: string): Promise<void> {
-    if (!this.libro()?.id || !confirm('¿Eliminar este vaso?')) return;
+    if (!this.libro()?.id) return;
+    const ok = await this.confirm.confirmar({
+      titulo: `¿Eliminar el vaso ${idVaso}?`,
+      mensaje: 'Se quitará del libro de registro.',
+      confirmar: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
     
     try {
       await this.librosService.eliminarVaso(this.libro()!.id!, idVaso);
@@ -620,6 +633,7 @@ export class LibroDetalleComponent implements OnInit {
   // ===== CONTROLES DIARIOS =====
   abrirModalControlDiario(): void {
     this.nuevoControlDiario = this.crearControlDiarioVacio();
+    this.errorModal.set(null);
     this.mostrarModalControlDiario.set(true);
   }
 
@@ -627,8 +641,29 @@ export class LibroDetalleComponent implements OnInit {
     this.mostrarModalControlDiario.set(false);
   }
 
+  /** Aviso dentro del modal abierto (el de la página queda tapado por el modal). */
+  errorModal = signal<string | null>(null);
+
+  /** Muestra una medición o «—» si no se midió. */
+  medida(valor: unknown, unidad = ''): string {
+    if (valor === undefined || valor === null || valor === '') return '—';
+    return unidad ? `${valor} ${unidad}` : String(valor);
+  }
+
+  /** Sí / No / — para comprobaciones que pueden no haberse hecho. */
+  siNo(valor: boolean | undefined): string {
+    return valor === true ? 'Sí' : valor === false ? 'No' : '—';
+  }
+
+  private hayMediciones(control: object): boolean {
+    if (numeroDeMediciones(control) > 0) return true;
+    this.errorModal.set('Introduce al menos una medición: no se guardan controles vacíos.');
+    return false;
+  }
+
   async guardarControlDiario(): Promise<void> {
     if (!this.libro()?.id) return;
+    if (!this.hayMediciones(this.nuevoControlDiario)) return;
     
     this.guardando.set(true);
     try {
@@ -646,6 +681,7 @@ export class LibroDetalleComponent implements OnInit {
   // ===== CONTROLES AIRE =====
   abrirModalControlAire(): void {
     this.nuevoControlAire = this.crearControlAireVacio();
+    this.errorModal.set(null);
     this.mostrarModalControlAire.set(true);
   }
 
@@ -655,6 +691,7 @@ export class LibroDetalleComponent implements OnInit {
 
   async guardarControlAire(): Promise<void> {
     if (!this.libro()?.id) return;
+    if (!this.hayMediciones(this.nuevoControlAire)) return;
     
     this.guardando.set(true);
     try {
@@ -672,6 +709,7 @@ export class LibroDetalleComponent implements OnInit {
   // ===== CONTROLES PERIÓDICOS =====
   abrirModalControlPeriodico(): void {
     this.nuevoControlPeriodico = this.crearControlPeriodicoVacio();
+    this.errorModal.set(null);
     this.mostrarModalControlPeriodico.set(true);
   }
 
@@ -681,6 +719,7 @@ export class LibroDetalleComponent implements OnInit {
 
   async guardarControlPeriodico(): Promise<void> {
     if (!this.libro()?.id) return;
+    if (!this.hayMediciones(this.nuevoControlPeriodico)) return;
     
     this.guardando.set(true);
     try {
@@ -783,8 +822,7 @@ export class LibroDetalleComponent implements OnInit {
   }
 
   private mostrarExito(mensaje: string): void {
-    this.exito.set(mensaje);
-    setTimeout(() => this.exito.set(null), 3000);
+    this.toast.ok(mensaje);
   }
 
   formatearFecha(fecha: string): string {
@@ -807,61 +845,24 @@ export class LibroDetalleComponent implements OnInit {
     };
   }
 
+  // Los formularios de control empiezan vacíos: solo fecha y hora reales. Un valor puesto
+  // de antemano acabaría en el registro sanitario aunque nadie lo hubiera medido.
+  private ahora(): { fecha: string; hora: string } {
+    const d = new Date();
+    const dos = (n: number) => String(n).padStart(2, '0');
+    return { fecha: `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`, hora: `${dos(d.getHours())}:${dos(d.getMinutes())}` };
+  }
+
   private crearControlDiarioVacio(): ControlDiarioAgua {
-    const hoy = new Date().toISOString().split('T')[0];
-    // Hora aleatoria entre 7:00 y 10:00
-    const horaAleatoria = 7 + Math.floor(Math.random() * 3);
-    const minutoAleatorio = Math.floor(Math.random() * 60);
-    const hora = `${horaAleatoria.toString().padStart(2, '0')}:${minutoAleatorio.toString().padStart(2, '0')}`;
-    return {
-      fecha: hoy,
-      hora: hora,
-      idVaso: 'vaso-principal',
-      ph: parseFloat((7.2 + Math.random() * 0.6).toFixed(1)), // pH entre 7.2 y 7.8
-      desinfectanteResidualLibreMgL: parseFloat((0.5 + Math.random() * 1.5).toFixed(2)), // Entre 0.5 y 2.0 mg/L
-      desinfectanteResidualCombinadoMgL: parseFloat((Math.random() * 0.6).toFixed(2)), // Máx 0.6 mg/L
-      turbidezNTU: parseFloat((0.1 + Math.random() * 0.4).toFixed(2)), // Entre 0.1 y 0.5 NTU
-      transparenciaCorrecta: true,
-      color: 'Cristalino',
-      olor: 'Normal',
-      temperaturaAguaC: parseFloat((24 + Math.random() * 4).toFixed(1)), // Entre 24 y 28°C
-      observaciones: ''
-    };
+    return { ...this.ahora(), idVaso: 'vaso-principal', observaciones: '' };
   }
 
   private crearControlAireVacio(): ControlAirePiscinaCubierta {
-    const hoy = new Date().toISOString().split('T')[0];
-    const hora = new Date().toTimeString().slice(0, 5);
-    return {
-      fecha: hoy,
-      hora: hora,
-      temperaturaAmbienteC: 25,
-      humedadRelativaPorcentaje: 60,
-      co2Ppm: 400,
-      cloroAmbienteMgM3: 0,
-      observaciones: ''
-    };
+    return { ...this.ahora(), observaciones: '' };
   }
 
   private crearControlPeriodicoVacio(): ControlPeriodicoAgua {
-    const hoy = new Date().toISOString().split('T')[0];
-    return {
-      fechaMuestreo: hoy,
-      idVaso: '',
-      ph: 7.2,
-      desinfectanteResidualLibreMgL: 0,
-      desinfectanteResidualCombinadoMgL: 0,
-      turbidezNTU: 0,
-      alcalinidadMgL: 0,
-      acidoIsocianuricoMgL: 0,
-      conductividadUsCm: 0,
-      eColiUfc100ml: 0,
-      pseudomonasAeruginosaUfc100ml: 0,
-      legionellaUfcL: 0,
-      resultadoConforme: true,
-      laboratorio: '',
-      observaciones: ''
-    };
+    return { fechaMuestreo: this.ahora().fecha, idVaso: '', laboratorio: '', observaciones: '' };
   }
 
   private crearIncidenciaVacia(): Incidencia {

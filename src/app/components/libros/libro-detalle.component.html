@@ -1,12 +1,12 @@
 <div class="contenedor">
   <div class="encabezado">
     <div class="titulo-grupo">
-      <a [routerLink]="['/piscinas', piscinaId]" class="btn-volver">← Volver a Piscina</a>
-      <h1>📚 Libro de Registro</h1>
+      <a [routerLink]="['/piscinas', piscinaId]" class="btn-volver"><app-icon name="chevron-izq" [size]="18" /> Volver a la piscina</a>
+      <h1>Libro de Registro</h1>
       <span class="nombre-piscina" *ngIf="piscina()">{{ piscina()!.nombre }}</span>
     </div>
     <button class="btn-descargar-pdf" (click)="descargarPDF()" [disabled]="generandoPDF()">
-      {{ generandoPDF() ? '⏳ Generando...' : '📄 Descargar PDF' }}
+      <app-icon name="descargar" [size]="18" /> {{ generandoPDF() ? 'Generando…' : 'Descargar PDF' }}
     </button>
   </div>
 
@@ -24,38 +24,38 @@
     <!-- Navegación por pestañas -->
     <div class="tabs">
       <button class="tab" [class.activa]="tabActiva() === 'identificacion'" (click)="cambiarTab('identificacion')">
-        🏢 Identificación
+        Identificación
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'vasos'" (click)="cambiarTab('vasos')">
-        🏊 Vasos
+        Vasos
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'controlesDiarios'" (click)="cambiarTab('controlesDiarios')">
-        📋 Controles Diarios
+        Controles Diarios
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'controlesAire'" (click)="cambiarTab('controlesAire')">
-        💨 Controles Aire
+        Controles Aire
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'controlesPeriodicos'" (click)="cambiarTab('controlesPeriodicos')">
-        🔬 Controles Periódicos
+        Controles Periódicos
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'incidencias'" (click)="cambiarTab('incidencias')">
-        ⚠️ Incidencias
+        Incidencias
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'tratamientos'" (click)="cambiarTab('tratamientos')">
-        💊 Tratamientos
+        Tratamientos
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'mantenimiento'" (click)="cambiarTab('mantenimiento')">
-        🔧 Mantenimiento
+        Mantenimiento
       </button>
       <button class="tab" [class.activa]="tabActiva() === 'siloe'" (click)="cambiarTab('siloe')">
-        📊 Resumen SILOE
+        Resumen SILOE
       </button>
     </div>
 
     <!-- ===== Tab: Identificación ===== -->
     <div class="tab-contenido" *ngIf="tabActiva() === 'identificacion'">
       <div class="seccion-formulario">
-        <h2>🏢 Identificación de la Piscina</h2>
+        <h2>Identificación de la Piscina</h2>
         
         <div class="grupo-campos">
           <div class="campo">
@@ -83,7 +83,7 @@
           </div>
         </div>
 
-        <h3>👤 Datos del Titular</h3>
+        <h3>Datos del Titular</h3>
         <div class="grupo-campos">
           <div class="campo">
             <label>Nombre del Titular</label>
@@ -105,7 +105,7 @@
           </div>
         </div>
 
-        <h3>📋 Datos de la Instalación</h3>
+        <h3>Datos de la Instalación</h3>
         <div class="grupo-campos">
           <div class="campo">
             <label>Tipo de Piscina</label>
@@ -139,7 +139,7 @@
 
         <div class="acciones" *ngIf="puedeEditar()">
           <button class="btn-guardar" (click)="guardarIdentificacion()" [disabled]="guardando()">
-            {{ guardando() ? 'Guardando...' : '💾 Guardar Identificación' }}
+            {{ guardando() ? 'Guardando...' : 'Guardar Identificación' }}
           </button>
         </div>
       </div>
@@ -149,7 +149,7 @@
     <div class="tab-contenido" *ngIf="tabActiva() === 'vasos'">
       <div class="seccion-lista">
         <div class="lista-header">
-          <h2>🏊 Datos de los Vasos</h2>
+          <h2>Datos de los Vasos</h2>
           <button class="btn-agregar" *ngIf="puedeEditar()" (click)="abrirModalVaso()">+ Agregar Vaso</button>
         </div>
 
@@ -183,7 +183,7 @@
                 <td>{{ vaso.profundidadMaximaM }}</td>
                 <td>{{ vaso.sistemaTratamiento }}</td>
                 <td>
-                  <button class="btn-eliminar" *ngIf="puedeEditar()" (click)="eliminarVaso(vaso.idVaso)">🗑️</button>
+                  <button type="button" class="btn-eliminar" *ngIf="puedeEditar()" (click)="eliminarVaso(vaso.idVaso)" aria-label="Eliminar vaso"><app-icon name="borrar" [size]="16" /></button>
                 </td>
               </tr>
             </tbody>
@@ -196,7 +196,7 @@
     <div class="tab-contenido" *ngIf="tabActiva() === 'controlesDiarios'">
       <div class="seccion-lista">
         <div class="lista-header">
-          <h2>📋 Controles Diarios del Agua</h2>
+          <h2>Controles Diarios del Agua</h2>
           <button class="btn-agregar" *ngIf="puedeEditar()" (click)="abrirModalControlDiario()">+ Agregar Control</button>
         </div>
 
@@ -224,11 +224,11 @@
                 <td>{{ formatearFecha(control.fecha) }}</td>
                 <td>{{ control.hora }}</td>
                 <td>{{ control.idVaso }}</td>
-                <td>{{ control.ph }}</td>
-                <td>{{ control.desinfectanteResidualLibreMgL }} mg/L</td>
-                <td>{{ control.turbidezNTU }} NTU</td>
-                <td>{{ control.temperaturaAguaC }}°C</td>
-                <td>{{ control.transparenciaCorrecta ? '✓' : '✗' }}</td>
+                <td>{{ medida(control.ph) }}</td>
+                <td>{{ medida(control.desinfectanteResidualLibreMgL, 'mg/L') }}</td>
+                <td>{{ medida(control.turbidezNTU, 'NTU') }}</td>
+                <td>{{ medida(control.temperaturaAguaC, '°C') }}</td>
+                <td>{{ siNo(control.transparenciaCorrecta) }}</td>
                 <td>{{ control.observaciones }}</td>
               </tr>
             </tbody>
@@ -241,7 +241,7 @@
     <div class="tab-contenido" *ngIf="tabActiva() === 'controlesAire'">
       <div class="seccion-lista">
         <div class="lista-header">
-          <h2>💨 Controles de Aire (Piscina Cubierta)</h2>
+          <h2>Controles de Aire (Piscina Cubierta)</h2>
           <button class="btn-agregar" *ngIf="puedeEditar()" (click)="abrirModalControlAire()">+ Agregar Control</button>
         </div>
 
@@ -266,10 +266,10 @@
               <tr *ngFor="let control of libro()!.controlesAirePiscinaCubierta">
                 <td>{{ formatearFecha(control.fecha) }}</td>
                 <td>{{ control.hora }}</td>
-                <td>{{ control.temperaturaAmbienteC }}°C</td>
-                <td>{{ control.humedadRelativaPorcentaje }}%</td>
-                <td>{{ control.co2Ppm }}</td>
-                <td>{{ control.cloroAmbienteMgM3 }}</td>
+                <td>{{ medida(control.temperaturaAmbienteC, '°C') }}</td>
+                <td>{{ medida(control.humedadRelativaPorcentaje, '%') }}</td>
+                <td>{{ medida(control.co2Ppm) }}</td>
+                <td>{{ medida(control.cloroAmbienteMgM3) }}</td>
                 <td>{{ control.observaciones }}</td>
               </tr>
             </tbody>
@@ -282,7 +282,7 @@
     <div class="tab-contenido" *ngIf="tabActiva() === 'controlesPeriodicos'">
       <div class="seccion-lista">
         <div class="lista-header">
-          <h2>🔬 Controles Periódicos del Agua</h2>
+          <h2>Controles Periódicos del Agua</h2>
           <button class="btn-agregar" *ngIf="puedeEditar()" (click)="abrirModalControlPeriodico()">+ Agregar Control</button>
         </div>
 
@@ -308,11 +308,11 @@
               <tr *ngFor="let control of libro()!.controlesPeriodicosAgua">
                 <td>{{ formatearFecha(control.fechaMuestreo) }}</td>
                 <td>{{ control.idVaso }}</td>
-                <td>{{ control.ph }}</td>
-                <td>{{ control.eColiUfc100ml }} UFC/100ml</td>
-                <td>{{ control.pseudomonasAeruginosaUfc100ml }} UFC/100ml</td>
-                <td>{{ control.legionellaUfcL }} UFC/L</td>
-                <td>{{ control.resultadoConforme ? '✓ Sí' : '✗ No' }}</td>
+                <td>{{ medida(control.ph) }}</td>
+                <td>{{ medida(control.eColiUfc100ml, 'UFC/100ml') }}</td>
+                <td>{{ medida(control.pseudomonasAeruginosaUfc100ml, 'UFC/100ml') }}</td>
+                <td>{{ medida(control.legionellaUfcL, 'UFC/L') }}</td>
+                <td>{{ siNo(control.resultadoConforme) }}</td>
                 <td>{{ control.laboratorio }}</td>
               </tr>
             </tbody>
@@ -325,7 +325,7 @@
     <div class="tab-contenido" *ngIf="tabActiva() === 'incidencias'">
       <div class="seccion-lista">
         <div class="lista-header">
-          <h2>⚠️ Incidencias</h2>
+          <h2>Incidencias</h2>
           <button class="btn-agregar" *ngIf="puedeEditar()" (click)="abrirModalIncidencia()">+ Agregar Incidencia</button>
         </div>
 
@@ -366,7 +366,7 @@
     <div class="tab-contenido" *ngIf="tabActiva() === 'tratamientos'">
       <div class="seccion-lista">
         <div class="lista-header">
-          <h2>💊 Tratamientos del Agua</h2>
+          <h2>Tratamientos del Agua</h2>
           <button class="btn-agregar" *ngIf="puedeEditar()" (click)="abrirModalTratamiento()">+ Agregar Tratamiento</button>
         </div>
 
@@ -407,7 +407,7 @@
     <div class="tab-contenido" *ngIf="tabActiva() === 'mantenimiento'">
       <div class="seccion-lista">
         <div class="lista-header">
-          <h2>🔧 Mantenimiento de Instalaciones</h2>
+          <h2>Mantenimiento de Instalaciones</h2>
           <button class="btn-agregar" *ngIf="puedeEditar()" (click)="abrirModalMantenimiento()">+ Agregar Mantenimiento</button>
         </div>
 
@@ -443,7 +443,7 @@
     <!-- ===== Tab: Resumen SILOE ===== -->
     <div class="tab-contenido" *ngIf="tabActiva() === 'siloe'">
       <div class="seccion-formulario">
-        <h2>📊 Resumen Anual SILOE</h2>
+        <h2>Resumen Anual SILOE</h2>
         
         <div class="grupo-campos">
           <div class="campo">
@@ -501,7 +501,7 @@
 
         <div class="acciones" *ngIf="puedeEditar()">
           <button class="btn-guardar" (click)="guardarResumenSILOE()" [disabled]="guardando()">
-            {{ guardando() ? 'Guardando...' : '💾 Guardar Resumen SILOE' }}
+            {{ guardando() ? 'Guardando...' : 'Guardar Resumen SILOE' }}
           </button>
         </div>
       </div>
@@ -516,7 +516,7 @@
   <div class="modal-contenido" (click)="$event.stopPropagation()">
     <div class="modal-header">
       <h2>Agregar Vaso</h2>
-      <button class="btn-cerrar" (click)="cerrarModalVaso()">✕</button>
+      <button type="button" class="btn-cerrar" (click)="cerrarModalVaso()" aria-label="Cerrar"><app-icon name="cerrar" [size]="20" /></button>
     </div>
     <div class="modal-body">
       <div class="grupo-campos">
@@ -596,7 +596,7 @@
   <div class="modal-contenido modal-grande" (click)="$event.stopPropagation()">
     <div class="modal-header">
       <h2>Agregar Control Diario</h2>
-      <button class="btn-cerrar" (click)="cerrarModalControlDiario()">✕</button>
+      <button type="button" class="btn-cerrar" (click)="cerrarModalControlDiario()" aria-label="Cerrar"><app-icon name="cerrar" [size]="20" /></button>
     </div>
     <div class="modal-body">
       <div class="grupo-campos">
@@ -642,6 +642,7 @@
         <div class="campo">
           <label>Transparencia Correcta</label>
           <select [(ngModel)]="nuevoControlDiario.transparenciaCorrecta">
+            <option [ngValue]="undefined">Sin comprobar</option>
             <option [ngValue]="true">Sí</option>
             <option [ngValue]="false">No</option>
           </select>
@@ -662,6 +663,7 @@
         <textarea [(ngModel)]="nuevoControlDiario.observaciones" rows="3"></textarea>
       </div>
     </div>
+    <div *ngIf="errorModal()" class="alerta alerta-error" role="alert">{{ errorModal() }}</div>
     <div class="modal-footer">
       <button class="btn-secundario" (click)="cerrarModalControlDiario()">Cancelar</button>
       <button class="btn-primario" (click)="guardarControlDiario()" [disabled]="guardando()">
@@ -676,7 +678,7 @@
   <div class="modal-contenido" (click)="$event.stopPropagation()">
     <div class="modal-header">
       <h2>Agregar Control de Aire</h2>
-      <button class="btn-cerrar" (click)="cerrarModalControlAire()">✕</button>
+      <button type="button" class="btn-cerrar" (click)="cerrarModalControlAire()" aria-label="Cerrar"><app-icon name="cerrar" [size]="20" /></button>
     </div>
     <div class="modal-body">
       <div class="grupo-campos">
@@ -714,6 +716,7 @@
         <textarea [(ngModel)]="nuevoControlAire.observaciones" rows="3"></textarea>
       </div>
     </div>
+    <div *ngIf="errorModal()" class="alerta alerta-error" role="alert">{{ errorModal() }}</div>
     <div class="modal-footer">
       <button class="btn-secundario" (click)="cerrarModalControlAire()">Cancelar</button>
       <button class="btn-primario" (click)="guardarControlAire()" [disabled]="guardando()">
@@ -728,7 +731,7 @@
   <div class="modal-contenido modal-grande" (click)="$event.stopPropagation()">
     <div class="modal-header">
       <h2>Agregar Control Periódico</h2>
-      <button class="btn-cerrar" (click)="cerrarModalControlPeriodico()">✕</button>
+      <button type="button" class="btn-cerrar" (click)="cerrarModalControlPeriodico()" aria-label="Cerrar"><app-icon name="cerrar" [size]="20" /></button>
     </div>
     <div class="modal-body">
       <div class="grupo-campos">
@@ -780,6 +783,7 @@
         <div class="campo">
           <label>Resultado Conforme</label>
           <select [(ngModel)]="nuevoControlPeriodico.resultadoConforme">
+            <option [ngValue]="undefined">Pendiente</option>
             <option [ngValue]="true">Sí</option>
             <option [ngValue]="false">No</option>
           </select>
@@ -790,6 +794,7 @@
         <textarea [(ngModel)]="nuevoControlPeriodico.observaciones" rows="3"></textarea>
       </div>
     </div>
+    <div *ngIf="errorModal()" class="alerta alerta-error" role="alert">{{ errorModal() }}</div>
     <div class="modal-footer">
       <button class="btn-secundario" (click)="cerrarModalControlPeriodico()">Cancelar</button>
       <button class="btn-primario" (click)="guardarControlPeriodico()" [disabled]="guardando()">
@@ -804,7 +809,7 @@
   <div class="modal-contenido modal-grande" (click)="$event.stopPropagation()">
     <div class="modal-header">
       <h2>Agregar Incidencia</h2>
-      <button class="btn-cerrar" (click)="cerrarModalIncidencia()">✕</button>
+      <button type="button" class="btn-cerrar" (click)="cerrarModalIncidencia()" aria-label="Cerrar"><app-icon name="cerrar" [size]="20" /></button>
     </div>
     <div class="modal-body">
       <div class="grupo-campos">
@@ -871,7 +876,7 @@
   <div class="modal-contenido" (click)="$event.stopPropagation()">
     <div class="modal-header">
       <h2>Agregar Tratamiento</h2>
-      <button class="btn-cerrar" (click)="cerrarModalTratamiento()">✕</button>
+      <button type="button" class="btn-cerrar" (click)="cerrarModalTratamiento()" aria-label="Cerrar"><app-icon name="cerrar" [size]="20" /></button>
     </div>
     <div class="modal-body">
       <div class="grupo-campos">
@@ -924,7 +929,7 @@
   <div class="modal-contenido" (click)="$event.stopPropagation()">
     <div class="modal-header">
       <h2>Agregar Mantenimiento</h2>
-      <button class="btn-cerrar" (click)="cerrarModalMantenimiento()">✕</button>
+      <button type="button" class="btn-cerrar" (click)="cerrarModalMantenimiento()" aria-label="Cerrar"><app-icon name="cerrar" [size]="20" /></button>
     </div>
     <div class="modal-body">
       <div class="grupo-campos">

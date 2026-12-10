@@ -1,0 +1,334 @@
+<section class="comp" aria-labelledby="comp-titulo">
+  <div class="section-head">
+    <div>
+      <h2 class="section-title" id="comp-titulo">Componentes</h2>
+      @if (!cargando() && resumen().total > 0) {
+        <p class="muted comp-resumen">
+          {{ resumen().total }} {{ resumen().total === 1 ? 'equipo' : 'equipos' }}
+          @if (resumen().averiados) {
+            · <span class="txt-bad">{{ resumen().averiados }} {{ resumen().averiados === 1 ? 'averiado' : 'averiados' }}</span>
+          }
+          @if (resumen().revisar) {
+            · <span class="txt-warn">{{ resumen().revisar }} por revisar</span>
+          }
+        </p>
+      }
+    </div>
+    @if (puedeGestionar() && componentes().length > 0) {
+      <button type="button" class="btn btn-primary" (click)="abrirNuevo()">
+        <app-icon name="mas" [size]="18" />
+        Añadir componente
+      </button>
+    }
+  </div>
+
+  @if (cargando()) {
+    <div class="comp-grid" aria-busy="true">
+      @for (i of [1, 2, 3]; track i) {
+        <div class="card comp-card"><div class="skeleton skeleton-block" style="height: 96px"></div></div>
+      }
+    </div>
+  } @else if (componentes().length === 0) {
+    <div class="card">
+      <app-empty-state
+        icono="engranaje"
+        titulo="Sin componentes registrados"
+        [texto]="puedeGestionar()
+          ? 'Registra el filtro, la bomba, el clorador… para llevar sus revisiones, averías y sustituciones.'
+          : 'Todavía no se ha registrado ningún equipo de esta piscina.'"
+      >
+        @if (puedeGestionar()) {
+          <button type="button" class="btn btn-primary" (click)="abrirNuevo()">
+            <app-icon name="mas" [size]="18" />
+            Añadir el primero
+          </button>
+        }
+      </app-empty-state>
+    </div>
+  } @else {
+    <ul class="comp-grid" role="list">
+      @for (c of ordenados(); track c.id; let i = $index) {
+        <li class="card comp-card" [class.is-retired]="c.estado === 'sustituido'" [style.--i]="i">
+          <button type="button" class="comp-main" (click)="abrirDetalle(c)" [attr.aria-label]="'Ver ' + c.nombre">
+            <span class="comp-tile tile" [class]="claseTesela(c)" aria-hidden="true">
+              <app-icon [name]="infoTipo(c.tipo).icono" [size]="22" />
+            </span>
+            <span class="comp-text">
+              <span class="comp-name">{{ c.nombre }}</span>
+              <span class="comp-meta">
+                {{ infoTipo(c.tipo).etiqueta }}@if (marcaModelo(c)) { · {{ marcaModelo(c) }} }
+              </span>
+              <span class="comp-rev" [class]="claseRevision(c)">
+                <app-icon name="calendario-reloj" [size]="14" />
+                {{ textoRevision(c) }}
+              </span>
+            </span>
+            <span class="badge" [class]="infoEstado(c.estado).badge">{{ infoEstado(c.estado).etiqueta }}</span>
+          </button>
+          @if (puedeGestionar() && c.estado !== 'sustituido') {
+            <div class="comp-actions">
+              <button type="button" class="btn btn-sm btn-ghost" (click)="abrirIntervencion(c)"
+                [attr.aria-label]="'Registrar intervención en ' + c.nombre">
+                <app-icon name="herramienta" [size]="16" />
+                Registrar intervención
+              </button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+<!-- Alta / edición -->
+<app-modal
+  [abierto]="modalForm()"
+  [titulo]="editandoId() ? 'Editar componente' : 'Nuevo componente'"
+  tamano="lg"
+  (cerrar)="modalForm.set(false)"
+>
+  <form id="form-componente" class="form" (ngSubmit)="guardarComponente()" autocomplete="off">
+    <div class="field">
+      <span class="label" id="lbl-tipo">Tipo</span>
+      <div class="chips" role="group" aria-labelledby="lbl-tipo">
+        @for (t of tipos; track t.valor) {
+          <button
+            type="button"
+            class="chip"
+            [attr.aria-pressed]="form.tipo === t.valor"
+            (click)="form.tipo = t.valor; alCambiarTipo()"
+          >
+            <app-icon [name]="t.icono" [size]="16" />
+            {{ t.etiqueta }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="field span-all">
+        <label class="label" for="c-nombre">Nombre <span class="req" aria-hidden="true">*</span></label>
+        <input id="c-nombre" class="input" name="nombre" [(ngModel)]="form.nombre" required
+          placeholder="Ej.: Filtro de arena principal" />
+      </div>
+      <div class="field">
+        <label class="label" for="c-marca">Marca</label>
+        <input id="c-marca" class="input" name="marca" [(ngModel)]="form.marca" />
+      </div>
+      <div class="field">
+        <label class="label" for="c-modelo">Modelo</label>
+        <input id="c-modelo" class="input" name="modelo" [(ngModel)]="form.modelo" />
+      </div>
+      <div class="field">
+        <label class="label" for="c-serie">Nº de serie</label>
+        <input id="c-serie" class="input" name="serie" [(ngModel)]="form.numeroSerie" />
+      </div>
+      <div class="field">
+        <label class="label" for="c-instalacion">Instalado el</label>
+        <input id="c-instalacion" type="date" class="input" name="instalacion" [(ngModel)]="form.fechaInstalacion" />
+      </div>
+      <div class="field">
+        <label class="label" for="c-garantia">Garantía hasta</label>
+        <input id="c-garantia" type="date" class="input" name="garantia" [(ngModel)]="form.garantiaHasta" />
+      </div>
+      <div class="field">
+        <label class="label" for="c-revision">Próxima revisión</label>
+        <input id="c-revision" type="date" class="input" name="revision" [(ngModel)]="form.proximaRevision" />
+        <span class="hint">Aparecerá como aviso en el inicio 30 días antes.</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="label" id="lbl-estado">Estado</span>
+      <div class="segmented" role="group" aria-labelledby="lbl-estado">
+        @for (e of estados; track e.valor) {
+          <button
+            type="button"
+            [class.seg-ok]="e.valor === 'ok'"
+            [class.seg-warn]="e.valor === 'revisar'"
+            [class.seg-bad]="e.valor === 'averiado'"
+            [attr.aria-pressed]="form.estado === e.valor"
+            (click)="form.estado = e.valor"
+          >{{ e.etiqueta }}</button>
+        }
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="c-notas">Notas</label>
+      <textarea id="c-notas" class="textarea" name="notas" rows="3" [(ngModel)]="form.notas"
+        placeholder="Ubicación en la sala de máquinas, carga de arena, referencias de recambio…"></textarea>
+    </div>
+  </form>
+
+  <div modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="modalForm.set(false)">Cancelar</button>
+    <button type="submit" form="form-componente" class="btn btn-primary" [disabled]="guardando()">
+      {{ guardando() ? 'Guardando…' : editandoId() ? 'Guardar cambios' : 'Añadir componente' }}
+    </button>
+  </div>
+</app-modal>
+
+<!-- Registrar intervención -->
+<app-modal
+  [abierto]="modalIntervencion()"
+  titulo="Registrar intervención"
+  [subtitulo]="objetivo()?.nombre ?? ''"
+  (cerrar)="modalIntervencion.set(false)"
+>
+  <form id="form-intervencion" class="form" (ngSubmit)="guardarIntervencion()" autocomplete="off">
+    <div class="field">
+      <span class="label" id="lbl-tipo-int">Qué se ha hecho</span>
+      <div class="chips" role="group" aria-labelledby="lbl-tipo-int">
+        @for (t of tiposIntervencion; track t.valor) {
+          <button type="button" class="chip" [attr.aria-pressed]="formInt.tipo === t.valor"
+            (click)="formInt.tipo = t.valor; alCambiarTipoIntervencion()">{{ t.etiqueta }}</button>
+        }
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="i-desc">Descripción <span class="req" aria-hidden="true">*</span></label>
+      <textarea id="i-desc" class="textarea" name="descripcion" rows="3" required [(ngModel)]="formInt.descripcion"
+        placeholder="Ej.: Contralavado y cambio de junta de la válvula selectora"></textarea>
+    </div>
+
+    <div class="field">
+      <span class="label" id="lbl-estado-int">Cómo queda el equipo</span>
+      <div class="segmented" role="group" aria-labelledby="lbl-estado-int">
+        @for (e of estados; track e.valor) {
+          <button
+            type="button"
+            [class.seg-ok]="e.valor === 'ok'"
+            [class.seg-warn]="e.valor === 'revisar'"
+            [class.seg-bad]="e.valor === 'averiado'"
+            [attr.aria-pressed]="formInt.estadoResultante === e.valor"
+            (click)="formInt.estadoResultante = e.valor"
+          >{{ e.etiqueta }}</button>
+        }
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="i-fecha">Fecha</label>
+        <input id="i-fecha" type="date" class="input" name="fecha" [(ngModel)]="formInt.fecha" />
+      </div>
+      <div class="field">
+        <label class="label" for="i-coste">Coste</label>
+        <div class="input-group">
+          <input id="i-coste" type="number" class="input" name="coste" min="0" step="0.01" inputmode="decimal"
+            [(ngModel)]="formInt.coste" />
+          <span class="input-suffix">€</span>
+        </div>
+      </div>
+      <div class="field span-all">
+        <label class="label" for="i-revision">Próxima revisión</label>
+        <input id="i-revision" type="date" class="input" name="proxima" [(ngModel)]="formInt.proximaRevision" />
+      </div>
+    </div>
+  </form>
+
+  <div modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="modalIntervencion.set(false)">Cancelar</button>
+    <button type="submit" form="form-intervencion" class="btn btn-primary" [disabled]="guardando()">
+      {{ guardando() ? 'Guardando…' : 'Registrar' }}
+    </button>
+  </div>
+</app-modal>
+
+<!-- Detalle con historial -->
+<app-modal
+  [abierto]="!!detalle()"
+  [titulo]="detalle()?.nombre ?? ''"
+  [subtitulo]="detalle() ? infoTipo(detalle()!.tipo).etiqueta : ''"
+  tamano="lg"
+  (cerrar)="cerrarDetalle()"
+>
+  @if (detalle(); as c) {
+    <div class="stack">
+      <div class="cluster">
+        <span class="badge" [class]="infoEstado(c.estado).badge">{{ infoEstado(c.estado).etiqueta }}</span>
+        @if (enGarantia(c)) {
+          <span class="badge badge-brand"><app-icon name="escudo" [size]="14" /> En garantía</span>
+        }
+        <span class="comp-rev" [class]="claseRevision(c)">
+          <app-icon name="calendario-reloj" [size]="14" />
+          {{ textoRevision(c) }}
+        </span>
+      </div>
+
+      <dl class="kv">
+        <div><dt>Marca</dt><dd>{{ c.marca || '—' }}</dd></div>
+        <div><dt>Modelo</dt><dd>{{ c.modelo || '—' }}</dd></div>
+        <div><dt>Nº de serie</dt><dd class="tnum">{{ c.numeroSerie || '—' }}</dd></div>
+        <div><dt>Instalado</dt><dd>{{ formatearFecha(c.fechaInstalacion) }}</dd></div>
+        <div><dt>Garantía hasta</dt><dd>{{ formatearFecha(c.garantiaHasta) }}</dd></div>
+        <div><dt>Próxima revisión</dt><dd>{{ formatearFecha(c.proximaRevision) }}</dd></div>
+      </dl>
+
+      @if (c.notas) {
+        <p class="comp-notas">{{ c.notas }}</p>
+      }
+
+      <div>
+        <h3 class="section-title comp-hist-title">
+          <app-icon name="historial" [size]="18" />
+          Historial
+        </h3>
+        @if (cargandoHistorial()) {
+          <div class="skeleton skeleton-line"></div>
+          <div class="skeleton skeleton-line"></div>
+        } @else if (intervenciones().length === 0) {
+          <p class="muted">Sin intervenciones registradas.</p>
+        } @else {
+          <ol class="timeline">
+            @for (i of intervenciones(); track i.id) {
+              <li [class]="'tl-' + (i.estadoResultante ?? 'ok')">
+                <div class="tl-row">
+                  <div>
+                    <div class="tl-title">{{ etiquetaIntervencion(i.tipo) }}</div>
+                    <div class="tl-meta">
+                      {{ formatearFecha(i.fecha) }}
+                      @if (i.tecnicoNombre) { · {{ i.tecnicoNombre }} }
+                      @if (i.coste) { · <span class="tnum">{{ formatearEuros(i.coste) }}</span> }
+                    </div>
+                  </div>
+                  @if (puedeGestionar()) {
+                    <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="eliminarIntervencion(i)"
+                      aria-label="Eliminar intervención">
+                      <app-icon name="borrar" [size]="16" />
+                    </button>
+                  }
+                </div>
+                <p class="tl-desc">{{ i.descripcion }}</p>
+              </li>
+            }
+          </ol>
+        }
+      </div>
+    </div>
+  }
+
+  <div modal-footer>
+    @if (puedeGestionar() && detalle(); as c) {
+      <button type="button" class="btn btn-danger" (click)="eliminar(c)">
+        <app-icon name="borrar" [size]="16" />
+        Eliminar
+      </button>
+      <span class="comp-spacer"></span>
+      <button type="button" class="btn btn-ghost" (click)="editarDesdeDetalle(c)">
+        <app-icon name="editar" [size]="16" />
+        Editar
+      </button>
+      @if (c.estado !== 'sustituido') {
+        <button type="button" class="btn btn-primary" (click)="intervenirDesdeDetalle(c)">
+          <app-icon name="herramienta" [size]="16" />
+          Registrar intervención
+        </button>
+      }
+    } @else {
+      <button type="button" class="btn btn-ghost" (click)="cerrarDetalle()">Cerrar</button>
+    }
+  </div>
+</app-modal>

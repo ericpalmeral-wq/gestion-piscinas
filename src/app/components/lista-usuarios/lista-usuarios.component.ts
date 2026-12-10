@@ -1,165 +1,195 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { UsuariosService } from '../../services/usuarios.service';
+import { AuthService } from '../../services/auth.service';
 import { Usuario } from '../../models/usuario';
-import { signal } from '@angular/core';
-import { FormularioUsuarioComponent } from '../formulario-usuario/formulario-usuario.component';
-import { FormsModule } from "@angular/forms";
+import { FormularioUsuarioComponent, ROLES_USUARIO } from '../formulario-usuario/formulario-usuario.component';
+import { formatearFecha } from '../../utils/fechas';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { ModalComponent } from '../../shared/ui/modal.component';
+import { PageHeaderComponent } from '../../shared/ui/page-header.component';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { ConfirmService } from '../../shared/ui/confirm.service';
+
+type FiltroRol = 'todos' | Usuario['rol'];
+
+const CLASE_ROL: Record<string, string> = {
+  administrador: 'badge-dark',
+  gestor: 'badge-brand',
+  tecnico: 'badge-ok',
+  cliente: 'badge-outline',
+  invitado: 'badge-off',
+};
 
 @Component({
   selector: 'app-lista-usuarios',
   standalone: true,
-  imports: [CommonModule, FormularioUsuarioComponent, FormsModule],
+  imports: [FormularioUsuarioComponent, IconComponent, ModalComponent, PageHeaderComponent, EmptyStateComponent],
   templateUrl: './lista-usuarios.component.html',
-  styleUrls: ['./lista-usuarios.component.css']
+  styleUrls: ['./lista-usuarios.component.css'],
 })
 export class ListaUsuariosComponent implements OnInit {
   private usuariosService = inject(UsuariosService);
+  private auth = inject(AuthService);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
+
+  readonly ROLES = ROLES_USUARIO;
+  readonly CLASE_ROL = CLASE_ROL;
+  readonly formatearFecha = formatearFecha;
+  readonly elementosPorPagina = 15;
 
   usuarios = signal<Usuario[]>([]);
-  cargando = signal<boolean>(true);
-  mostrando = signal<boolean>(false);
-  usuarioEditando = signal<Usuario | null>(null);
-  paginaActual = signal(0);
-  terminoBuscador = signal('');
-  readonly elementosPorPagina = 10;
+  cargando = signal(true);
+  error = signal<string | null>(null);
+  busqueda = signal('');
+  filtroRol = signal<FiltroRol>('todos');
+  pagina = signal(0);
+
+  modalAbierto = signal(false);
+  editando = signal<Usuario | null>(null);
+
+  private miEmail = (this.auth.obtenerUsuarioActual()?.email ?? '').toLowerCase();
+
+  conteo = computed(() => {
+    const c: Record<string, number> = { todos: this.usuarios().length };
+    for (const u of this.usuarios()) c[u.rol] = (c[u.rol] ?? 0) + 1;
+    return c;
+  });
+
+  filtrados = computed(() => {
+    const q = this.busqueda().toLowerCase().trim();
+    const rol = this.filtroRol();
+    return this.usuarios().filter(
+      u =>
+        (rol === 'todos' || u.rol === rol) &&
+        (!q || u.nombre.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)),
+    );
+  });
+
+  totalPaginas = computed(() => Math.max(1, Math.ceil(this.filtrados().length / this.elementosPorPagina)));
+  paginados = computed(() => {
+    const inicio = this.pagina() * this.elementosPorPagina;
+    return this.filtrados().slice(inicio, inicio + this.elementosPorPagina);
+  });
 
   ngOnInit(): void {
-    this.cargarUsuarios();
+    this.cargar();
   }
 
-  cargarUsuarios(): void {
+  cargar(): void {
     this.cargando.set(true);
+    this.error.set(null);
     this.usuariosService.obtenerUsuarios().subscribe({
-      next: (usuarios) => {
-        this.usuarios.set(usuarios);
+      next: u => {
+        this.usuarios.set(u.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')));
         this.cargando.set(false);
-        
       },
-      error: (error) => {
-        console.error('Error al cargar usuarios:', error);
+      error: () => {
+        this.error.set('No se pudieron cargar los usuarios.');
         this.cargando.set(false);
-      }
+      },
     });
   }
 
-  abrirFormulario(usuario?: Usuario): void {
-    if (usuario) {
-      this.usuarioEditando.set(usuario);
-    } else {
-      this.usuarioEditando.set(null);
-    }
-    this.mostrando.set(true);
+  esYo(u: Usuario): boolean {
+    return !!this.miEmail && u.email.toLowerCase() === this.miEmail;
   }
 
-  cerrarFormulario(): void {
-    this.mostrando.set(false);
-    this.usuarioEditando.set(null);
+  etiquetaRol(rol: string): string {
+    return this.ROLES.find(r => r.valor === rol)?.etiqueta ?? rol;
   }
 
-  onUsuarioGuardado(): void {
-    this.cargarUsuarios();
-    this.cerrarFormulario();
-  }
-
-  cambiarRolEvent(usuario: Usuario, event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    this.cambiarRol(usuario, select.value);
-  }
-
-  async cambiarRol(usuario: Usuario, nuevoRol: string): Promise<void> {
-    try {
-      await this.usuariosService.asignarRol(usuario.uid, nuevoRol);
-      this.cargarUsuarios();
-    } catch (error) {
-      console.error('Error al cambiar rol:', error);
-    }
-  }
-
-  formatearFecha(fechaIso: string): string {
-    try {
-      return new Date(fechaIso).toLocaleDateString('es-ES');
-    } catch {
-      return 'Fecha inválida';
-    }
-  }
-
-  async cambiarEstado(usuario: Usuario): Promise<void> {
-    const nuevoEstado = usuario.estado === 'activo' ? 'inactivo' : 'activo';
-    try {
-      await this.usuariosService.cambiarEstado(usuario.uid, nuevoEstado);
-      this.cargarUsuarios();
-    } catch (error) {
-      console.error('Error al cambiar estado:', error);
-    }
-  }
-
-  async eliminarUsuario(usuario: Usuario): Promise<void> {
-    if (confirm(`¿Estás seguro de que deseas eliminar a ${usuario.nombre}?`)) {
-      try {
-        await this.usuariosService.eliminarUsuario(usuario.uid);
-        this.cargarUsuarios();
-      } catch (error) {
-        console.error('Error al eliminar usuario:', error);
-      }
-    }
-  }
-
-
-  obtenerColorRol(rol: string): string {
-    const colores: { [key: string]: string } = {
-      'administrador': '#dc2626',
-      'gestor': '#2563eb',
-      'tecnico': '#7c3aed',
-      'cliente': '#059669',
-      'invitado': '#6b7280'
-    };
-    return colores[rol] || '#6b7280';
-  }
-
-  // Filtrado
-  get usuariosFiltrados(): Usuario[] {
-    const termino = this.terminoBuscador().toLowerCase().trim();
-    if (!termino) {
-      return this.usuarios();
-    }
-    return this.usuarios().filter(usuario =>
-      usuario.email.toLowerCase().includes(termino) ||
-      usuario.nombre.toLowerCase().includes(termino)
+  iniciales(nombre: string): string {
+    return (
+      nombre
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(p => p[0]!.toUpperCase())
+        .join('') || '?'
     );
   }
 
-  // Paginación
-  get usuariosPaginados(): Usuario[] {
-    const inicio = this.paginaActual() * this.elementosPorPagina;
-    const fin = inicio + this.elementosPorPagina;
-    return this.usuariosFiltrados.slice(inicio, fin);
+  buscar(v: string): void {
+    this.busqueda.set(v);
+    this.pagina.set(0);
   }
 
-  get totalPaginas(): number {
-    return Math.ceil(this.usuariosFiltrados.length / this.elementosPorPagina);
+  setFiltroRol(r: FiltroRol): void {
+    this.filtroRol.set(r);
+    this.pagina.set(0);
   }
 
-  irAPagina(numero: number): void {
-    if (numero >= 0 && numero < this.totalPaginas) {
-      this.paginaActual.set(numero);
+  irAPagina(n: number): void {
+    if (n >= 0 && n < this.totalPaginas()) this.pagina.set(n);
+  }
+
+  abrir(u?: Usuario): void {
+    this.editando.set(u ?? null);
+    this.modalAbierto.set(true);
+  }
+
+  cerrar(): void {
+    this.modalAbierto.set(false);
+    this.editando.set(null);
+  }
+
+  alGuardar(): void {
+    this.toast.ok(this.editando() ? 'Usuario actualizado' : 'Usuario creado');
+    this.cerrar();
+    this.cargar();
+  }
+
+  async cambiarRol(u: Usuario, rol: string): Promise<void> {
+    if (rol === u.rol) return;
+    if (this.esYo(u)) {
+      this.toast.aviso('No puedes cambiar tu propio rol', 'Pide a otro administrador que lo haga.');
+      this.cargar();
+      return;
+    }
+    try {
+      await this.usuariosService.asignarRol(u.uid, rol);
+      this.usuarios.update(l => l.map(x => (x.uid === u.uid ? { ...x, rol: rol as Usuario['rol'] } : x)));
+      this.toast.ok(`${u.nombre} ahora es ${this.etiquetaRol(rol).toLowerCase()}`);
+    } catch {
+      this.toast.error('No se pudo cambiar el rol');
+      this.cargar();
     }
   }
 
-  paginaAnterior(): void {
-    if (this.paginaActual() > 0) {
-      this.paginaActual.set(this.paginaActual() - 1);
+  async cambiarEstado(u: Usuario): Promise<void> {
+    if (this.esYo(u)) {
+      this.toast.aviso('No puedes desactivar tu propia cuenta');
+      return;
+    }
+    const nuevo = u.estado === 'activo' ? 'inactivo' : 'activo';
+    try {
+      await this.usuariosService.cambiarEstado(u.uid, nuevo);
+      this.usuarios.update(l => l.map(x => (x.uid === u.uid ? { ...x, estado: nuevo } : x)));
+    } catch {
+      this.toast.error('No se pudo cambiar el estado');
     }
   }
 
-  paginaSiguiente(): void {
-    if (this.paginaActual() < this.totalPaginas - 1) {
-      this.paginaActual.set(this.paginaActual() + 1);
+  async eliminar(u: Usuario): Promise<void> {
+    if (this.esYo(u)) {
+      this.toast.aviso('No puedes eliminar tu propia cuenta');
+      return;
     }
-  }
-
-  actualizarBuscador(termino: string): void {
-    this.terminoBuscador.set(termino);
-    this.paginaActual.set(0); // Volver a primera página al buscar
+    const ok = await this.confirm.confirmar({
+      titulo: `¿Eliminar a ${u.nombre}?`,
+      mensaje: 'Perderá el acceso a la aplicación. Sus piscinas, tareas y registros no se borran.',
+      confirmar: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
+    try {
+      await this.usuariosService.eliminarUsuario(u.uid);
+      this.usuarios.update(l => l.filter(x => x.uid !== u.uid));
+      this.toast.ok('Usuario eliminado');
+    } catch {
+      this.toast.error('No se pudo eliminar el usuario');
+    }
   }
 }

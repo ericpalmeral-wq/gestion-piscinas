@@ -1,129 +1,125 @@
-<div class="contenedor">
-  <!-- Encabezado -->
-  <div class="encabezado">
-    <div class="titulo-grupo">
-      <h1>👥 Gestión de Usuarios</h1>
-    </div>
-    <button class="btn-agregar" (click)="abrirFormulario()">
-      + Agregar Usuario
+<div class="page">
+  <app-page-header titulo="Usuarios" [subtitulo]="usuarios().length + ' con acceso a la aplicación'">
+    <button type="button" class="btn btn-primary" (click)="abrir()">
+      <app-icon name="mas" [size]="18" /> Nuevo usuario
     </button>
-  </div>
+  </app-page-header>
 
-  <!-- Cargando -->
-  @if (cargando()) {
-    <div class="estado-vacio">
-      <p>Cargando usuarios...</p>
+  @if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
+      <button type="button" class="btn btn-sm" (click)="cargar()">Reintentar</button>
     </div>
   }
 
-  <!-- Tabla de usuarios -->
-  @if (!cargando() && usuarios().length > 0) {
-    <div class="tabla-contenedor">
-      <!-- Buscador -->
-      <div class="buscador-contenedor">
-        <input 
-          type="text" 
-          class="input-buscador"
-          placeholder="🔍 Buscar por email o nombre..."
-          [value]="terminoBuscador()"
-          (input)="actualizarBuscador($event.target.value)"
-        />
-        <div *ngIf="terminoBuscador()" class="info-busqueda">
-          {{ usuariosFiltrados.length }} resultado(s) encontrado(s)
-        </div>
-      </div>
+  <div class="filters">
+    <label class="input-group search">
+      <app-icon name="buscar" [size]="18" />
+      <span class="sr-only">Buscar usuarios</span>
+      <input type="search" class="input" placeholder="Buscar por nombre o email"
+        [value]="busqueda()" (input)="buscar($any($event.target).value)" />
+    </label>
+    <div class="chips" role="group" aria-label="Filtrar por rol">
+      <button type="button" class="chip" [attr.aria-pressed]="filtroRol() === 'todos'" (click)="setFiltroRol('todos')">
+        Todos <span class="count">{{ conteo()['todos'] }}</span>
+      </button>
+      @for (r of ROLES; track r.valor) {
+        @if (conteo()[r.valor]) {
+          <button type="button" class="chip" [attr.aria-pressed]="filtroRol() === r.valor" (click)="setFiltroRol(r.valor)">
+            {{ r.etiqueta }} <span class="count">{{ conteo()[r.valor] }}</span>
+          </button>
+        }
+      }
+    </div>
+  </div>
 
-      <table class="tabla-usuarios">
+  @if (cargando()) {
+    <div class="skeleton skeleton-block" style="height: 280px"></div>
+  } @else if (filtrados().length === 0) {
+    <div class="card">
+      <app-empty-state icono="usuarios" titulo="Ningún usuario coincide" texto="Prueba con otro nombre o cambia el filtro de rol." />
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table class="table table-cards">
         <thead>
           <tr>
-            <th>Email</th>
-            <th>Nombre</th>
-            <th>Rol</th>
-            <th>Estado</th>
-            <th>Fecha Creación</th>
-            <th>Acciones</th>
+            <th scope="col">Usuario</th>
+            <th scope="col">Rol</th>
+            <th scope="col">Acceso</th>
+            <th scope="col" class="cell-hide-mobile">Alta</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
           </tr>
         </thead>
         <tbody>
-          @for (usuario of usuariosPaginados; track usuario.uid) {
-            <tr>
-              <td class="email">{{ usuario.email }}</td>
-              <td>{{ usuario.nombre }}</td>
-              <td>
-                <span
-                  class="badge-rol"
-                  [style.backgroundColor]="obtenerColorRol(usuario.rol)"
-                >
-                  {{ usuario.rol | uppercase }}
-                </span>
+          @for (u of paginados(); track u.uid) {
+            <tr [class.lu-inactive]="u.estado === 'inactivo'">
+              <td class="cell-primary" data-label="Usuario">
+                <div class="lu-person">
+                  <span class="lu-avatar" aria-hidden="true">{{ iniciales(u.nombre) }}</span>
+                  <span class="lu-text">
+                    <span class="lu-name">
+                      {{ u.nombre }}
+                      @if (esYo(u)) { <span class="badge badge-outline">Tú</span> }
+                    </span>
+                    <span class="lu-email">{{ u.email }}</span>
+                  </span>
+                </div>
               </td>
-              <td>
-                <button
-                  class="btn-estado"
-                  [class.activo]="usuario.estado === 'activo'"
-                  [class.inactivo]="usuario.estado === 'inactivo'"
-                  (click)="cambiarEstado(usuario)"
-                >
-                  {{ usuario.estado === 'activo' ? '✓ Activo' : '✗ Inactivo' }}
+              <td data-label="Rol">
+                <label class="lu-role">
+                  <span class="sr-only">Rol de {{ u.nombre }}</span>
+                  <select class="select" [value]="u.rol" [disabled]="esYo(u)"
+                    (change)="cambiarRol(u, $any($event.target).value)">
+                    @for (r of ROLES; track r.valor) {
+                      <option [value]="r.valor" [selected]="u.rol === r.valor">{{ r.etiqueta }}</option>
+                    }
+                  </select>
+                </label>
+              </td>
+              <td data-label="Acceso">
+                <button type="button" class="lu-switch" role="switch" [attr.aria-checked]="u.estado === 'activo'"
+                  [disabled]="esYo(u)" (click)="cambiarEstado(u)"
+                  [attr.aria-label]="'Acceso de ' + u.nombre">
+                  <span class="lu-switch-track" aria-hidden="true"><span class="lu-switch-thumb"></span></span>
+                  {{ u.estado === 'activo' ? 'Activo' : 'Inactivo' }}
                 </button>
               </td>
-              <td class="fecha">
-                {{ formatearFecha(usuario.fechaCreacion) }}
-              </td>
-              <td class="acciones">
-                <button
-                  class="btn-editar"
-                  title="Editar usuario"
-                  (click)="abrirFormulario(usuario)"
-                >
-                  ✏️
-                </button>
-                <button
-                  class="btn-eliminar"
-                  title="Eliminar usuario"
-                  (click)="eliminarUsuario(usuario)"
-                >
-                  🗑️
-                </button>
+              <td class="cell-hide-mobile tnum" data-label="Alta">{{ formatearFecha(u.fechaCreacion) }}</td>
+              <td class="cell-actions">
+                <div class="cluster">
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="abrir(u)" [attr.aria-label]="'Editar a ' + u.nombre">
+                    <app-icon name="editar" [size]="16" />
+                  </button>
+                  @if (!esYo(u)) {
+                    <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(u)" [attr.aria-label]="'Eliminar a ' + u.nombre">
+                      <app-icon name="borrar" [size]="16" />
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           }
         </tbody>
       </table>
-
-      <!-- Paginación -->
-      @if (usuarios().length > elementosPorPagina) {
-        <div class="paginacion">
-          <button (click)="paginaAnterior()" [disabled]="paginaActual() === 0" class="btn-paginacion">
-            ← Anterior
-          </button>
-          <span class="info-pagina">
-            Página {{ paginaActual() + 1 }} de {{ totalPaginas }}
-          </span>
-          <button (click)="paginaSiguiente()" [disabled]="paginaActual() === totalPaginas - 1" class="btn-paginacion">
-            Siguiente →
-          </button>
-        </div>
-      }
     </div>
-  }
 
-  <!-- Sin usuarios -->
-  @if (!cargando() && usuarios().length === 0) {
-    <div class="estado-vacio">
-      <p>No hay usuarios registrados</p>
-      <button class="btn-agregar" (click)="abrirFormulario()">
-        + Crear primer usuario
-      </button>
-    </div>
-  }
-
-  <!-- Modal de formulario -->
-  @if (mostrando()) {
-    <app-formulario-usuario
-      [usuario]="usuarioEditando()"
-      (usuarioGuardado)="onUsuarioGuardado()"
-      (cerrar)="cerrarFormulario()"
-    ></app-formulario-usuario>
+    @if (totalPaginas() > 1) {
+      <nav class="pagination" aria-label="Paginación">
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() - 1)" [disabled]="pagina() === 0">
+          <app-icon name="chevron-izq" [size]="16" /> Anterior
+        </button>
+        <span class="tnum">Página {{ pagina() + 1 }} de {{ totalPaginas() }}</span>
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() + 1)" [disabled]="pagina() >= totalPaginas() - 1">
+          Siguiente <app-icon name="chevron-der" [size]="16" />
+        </button>
+      </nav>
+    }
   }
 </div>
+
+<app-modal [abierto]="modalAbierto()" [titulo]="editando() ? 'Editar usuario' : 'Nuevo usuario'"
+  [subtitulo]="editando()?.email ?? ''" (cerrar)="cerrar()">
+  <app-formulario-usuario [usuario]="editando()" (usuarioGuardado)="alGuardar()" (cerrar)="cerrar()" />
+</app-modal>

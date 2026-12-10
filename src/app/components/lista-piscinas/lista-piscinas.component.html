@@ -1,115 +1,167 @@
-<div class="contenedor">
-  <div class="encabezado">
-    <div class="titulo-seccion">
-      <h1>🏊 Gestión de Piscinas</h1>
-      <p class="subtitulo">Monitorea y administra todas tus piscinas</p>
-    </div>
-    <button class="btn-agregar-principal" (click)="abrirModal()">
-      + Agregar Piscina
+<div class="page">
+  <app-page-header
+    titulo="Piscinas"
+    [subtitulo]="conteo().todas + ' piscinas · temporada de ' + temporada()"
+  >
+    <button type="button" class="btn btn-primary" (click)="mostrarModal.set(true)">
+      <app-icon name="mas" [size]="18" /> Nueva piscina
     </button>
-  </div>
+  </app-page-header>
 
-  <div *ngIf="error()" class="alerta alerta-error">
-    <strong>⚠️ Error:</strong> {{ error() }}
-    <p style="margin-top: 10px; font-size: 12px;">
-      Si es la primera vez, asegúrate de haber configurado Firebase en 
-      <code>src/environments/firebase.config.ts</code> con tus credenciales de proyecto.
-    </p>
-  </div>
+  @if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
+      <button type="button" class="btn btn-sm" (click)="cargarPiscinas()">Reintentar</button>
+    </div>
+  }
 
-  <div *ngIf="cargando()" class="cargando">
-    Cargando piscinas...
-  </div>
-
-  <div *ngIf="!cargando()" class="tabla-contenedor">
-    <!-- Buscador -->
-    <div class="buscador-contenedor">
-      <input 
-        type="text" 
-        class="input-buscador"
-        placeholder="🔍 Buscar por nombre o ubicación..."
+  <div class="filters">
+    <label class="input-group search">
+      <app-icon name="buscar" [size]="18" />
+      <span class="sr-only">Buscar piscinas</span>
+      <input
+        type="search"
+        class="input"
+        placeholder="Buscar por nombre, ubicación o cliente"
         [value]="terminoBuscador()"
-        (input)="actualizarBuscador($event.target.value)"
+        (input)="buscar($any($event.target).value)"
       />
-      <div *ngIf="terminoBuscador()" class="info-busqueda">
-        {{ piscinasFiltradas.length }} resultado(s) encontrado(s)
-      </div>
-    </div>
+    </label>
 
-    <table class="tabla-piscinas">
-      <thead>
-        <tr>
-          <th>Nombre</th>
-          <th>Cliente</th>
-          <th>CIF</th>
-          <th>Técnico Asignado</th>
-          <th>Cloro</th>
-          <th>pH</th>
-          <th>Filtración</th>
-          <th>Estado</th>
-          <th>Acciones</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let piscina of piscinasPaginadas" class="fila-piscina" (click)="verDetalle(piscina.id)">
-          <td class="celda-nombre"><strong>{{ piscina.nombre }}</strong></td>
-          <td class="celda-cliente">{{ piscina.clienteNombre || '—' }}</td>
-          <td class="celda-cif">{{ piscina.cif }}</td>
-          <td class="celda-tecnico">{{ obtenerNombresTecnicos(piscina.tecnicosAsignados) }}</td>
-          <td class="celda-cloro">{{ piscina.nivelCloro }} ppm</td>
-          <td class="celda-ph">{{ piscina.pHAgua }}</td>
-          <td class="celda-filtracion">{{ piscina.horasFiltracion | number: '1.0-0' }}h</td>
-          <td class="celda-estado">
-            <span class="badge-estado" [style.backgroundColor]="obtenerColorEstado(piscina.estado)">
-              {{ piscina.estado }}
-            </span>
-          </td>
-          <td class="celda-acciones" (click)="$event.stopPropagation()">
-            <button 
-              class="btn-ver" 
-              (click)="verDetalle(piscina.id)" 
-              title="Ver detalles">
-              👁️
-            </button>
-            <button 
-              class="btn-eliminar" 
-              (click)="eliminarPiscina(piscina.id)" 
-              title="Eliminar">
-              🗑️
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-
-    <!-- Paginación -->
-    <div *ngIf="piscinas().length > elementosPorPagina" class="paginacion">
-      <button (click)="paginaAnterior()" [disabled]="paginaActual() === 0" class="btn-paginacion">
-        ← Anterior
+    <div class="chips" role="group" aria-label="Filtrar por estado">
+      <button type="button" class="chip" [attr.aria-pressed]="filtroEstado() === 'todas'" (click)="setFiltroEstado('todas')">
+        Todas <span class="count">{{ conteo().todas }}</span>
       </button>
-      <span class="info-pagina">
-        Página {{ paginaActual() + 1 }} de {{ totalPaginas }}
-      </span>
-      <button (click)="paginaSiguiente()" [disabled]="paginaActual() === totalPaginas - 1" class="btn-paginacion">
-        Siguiente →
+      <button type="button" class="chip" [attr.aria-pressed]="filtroEstado() === 'bad'" (click)="setFiltroEstado('bad')">
+        <i class="dot bad"></i> Fuera de rango <span class="count">{{ conteo().bad }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtroEstado() === 'warn'" (click)="setFiltroEstado('warn')">
+        <i class="dot warn"></i> Limpieza atrasada <span class="count">{{ conteo().warn }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtroEstado() === 'ok'" (click)="setFiltroEstado('ok')">
+        <i class="dot ok"></i> Correctas <span class="count">{{ conteo().ok }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtroEstado() === 'off'" (click)="setFiltroEstado('off')">
+        <i class="dot off"></i> Cerradas <span class="count">{{ conteo().off }}</span>
       </button>
     </div>
 
-    <div *ngIf="piscinas().length === 0" class="sin-datos">
-      <p>No hay piscinas registradas. ¡Crea una nueva!</p>
+    <div class="filters-row">
+      <div class="segmented" role="group" aria-label="Filtrar por tipo">
+        <button type="button" [attr.aria-pressed]="filtroTipo() === 'todas'" (click)="setFiltroTipo('todas')">Todos los tipos</button>
+        <button type="button" [attr.aria-pressed]="filtroTipo() === 'comunidad'" (click)="setFiltroTipo('comunidad')">Comunidad</button>
+        <button type="button" [attr.aria-pressed]="filtroTipo() === 'privada'" (click)="setFiltroTipo('privada')">Privada</button>
+      </div>
+      <label class="freq-filter">
+        <span class="sr-only">Filtrar por frecuencia de limpieza actual</span>
+        <select class="select" [ngModel]="filtroFrecuencia()" (ngModelChange)="setFiltroFrecuencia($event)">
+          <option value="todas">Cualquier frecuencia</option>
+          @for (f of FRECUENCIAS; track f.valor) {
+            <option [value]="f.valor">{{ f.etiqueta }}</option>
+          }
+        </select>
+      </label>
+      @if (hayFiltros()) {
+        <button type="button" class="btn btn-ghost btn-sm" (click)="limpiarFiltros()">
+          <app-icon name="cerrar" [size]="16" /> Quitar filtros
+        </button>
+      }
     </div>
   </div>
 
-  <!-- Modal -->
-  <div *ngIf="mostrarModal()" class="modal-overlay" (click)="cerrarModal()">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="modal-encabezado">
-        <h2>Agregar Nueva Piscina</h2>
-        <button class="btn-cerrar" (click)="cerrarModal()">✕</button>
-      </div>
-      <div class="modal-contenido">
-        <app-formulario-piscina (piscinaAgregada)="onPiscinaAgregada()"></app-formulario-piscina>
-      </div>
+  @if (cargando()) {
+    <div class="stack-sm" aria-busy="true">
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <span class="skeleton" style="height: 56px"></span>
+      }
     </div>
-  </div>
+  } @else if (piscinas().length === 0) {
+    <div class="card">
+      <app-empty-state icono="piscina" titulo="Aún no hay piscinas" texto="Da de alta la primera piscina para empezar a llevar su mantenimiento.">
+        <button type="button" class="btn btn-primary" (click)="mostrarModal.set(true)">
+          <app-icon name="mas" [size]="18" /> Nueva piscina
+        </button>
+      </app-empty-state>
+    </div>
+  } @else if (filtradas().length === 0) {
+    <div class="card">
+      <app-empty-state icono="filtro" titulo="Ninguna piscina coincide" texto="Prueba con otra búsqueda o quita los filtros.">
+        <button type="button" class="btn" (click)="limpiarFiltros()">Quitar filtros</button>
+      </app-empty-state>
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table class="table table-cards">
+        <thead>
+          <tr>
+            <th>Piscina</th>
+            <th>Tipo</th>
+            <th>Limpieza ({{ temporada() }})</th>
+            <th>Cliente</th>
+            <th>Técnico</th>
+            <th class="cell-num">pH</th>
+            <th class="cell-num">Cloro</th>
+            <th><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of paginadas(); track f.piscina.id) {
+            <tr class="is-clickable" (click)="verDetalle(f.piscina.id)">
+              <td class="cell-primary">
+                <span class="pool">
+                  <span class="pool-tile" [class]="'pool-tile is-' + f.estado" [attr.title]="ETIQUETA_TESELA[f.estado]">
+                    <span class="sr-only">{{ ETIQUETA_TESELA[f.estado] }}</span>
+                  </span>
+                  <span class="pool-text">
+                    <a [routerLink]="['/piscinas', f.piscina.id]" (click)="$event.stopPropagation()">{{ f.piscina.nombre }}</a>
+                    <small>{{ f.piscina.ubicacion }}</small>
+                  </span>
+                </span>
+              </td>
+              <td data-label="Tipo">
+                <span class="badge badge-outline">
+                  <app-icon [name]="f.piscina.tipo === 'privada' ? 'privada' : 'comunidad'" [size]="14" />
+                  {{ f.piscina.tipo === 'privada' ? 'Privada' : 'Comunidad' }}
+                </span>
+              </td>
+              <td data-label="Limpieza">
+                <span class="freq">
+                  {{ etiquetaFrecuencia(f.frecuencia, true) }}
+                  <small [class.late]="f.vencida">{{ f.vencida ? 'atrasada · ' : '' }}{{ fechaRelativa(f.piscina.ultimaLimpieza) }}</small>
+                </span>
+              </td>
+              <td data-label="Cliente">{{ f.piscina.clienteNombre || '—' }}</td>
+              <td data-label="Técnico">{{ nombresTecnicos(f.piscina.tecnicosAsignados) }}</td>
+              <td data-label="pH" class="cell-num" [class.val-bad]="fueraDeRango(f.piscina.pHAgua, RANGO_PH)">{{ formatearNumero(f.piscina.pHAgua) }}</td>
+              <td data-label="Cloro" class="cell-num" [class.val-bad]="fueraDeRango(f.piscina.nivelCloro, RANGO_CLORO)">{{ formatearNumero(f.piscina.nivelCloro) }} <small class="muted">ppm</small></td>
+              <td class="cell-actions" (click)="$event.stopPropagation()">
+                <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="eliminarPiscina(f.piscina)" [attr.aria-label]="'Eliminar ' + f.piscina.nombre">
+                  <app-icon name="borrar" [size]="18" />
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (totalPaginas() > 1) {
+      <nav class="pagination" aria-label="Paginación">
+        <button type="button" class="btn btn-sm" (click)="paginaActual.set(paginaActual() - 1)" [disabled]="paginaActual() === 0">
+          <app-icon name="chevron-izq" [size]="16" /> Anterior
+        </button>
+        <span class="num">Página {{ paginaActual() + 1 }} de {{ totalPaginas() }} · {{ filtradas().length }} piscinas</span>
+        <button type="button" class="btn btn-sm" (click)="paginaActual.set(paginaActual() + 1)" [disabled]="paginaActual() >= totalPaginas() - 1">
+          Siguiente <app-icon name="chevron-der" [size]="16" />
+        </button>
+      </nav>
+    }
+  }
 </div>
+
+<app-modal [abierto]="mostrarModal()" titulo="Nueva piscina" subtitulo="Los campos con * son obligatorios" tamano="lg" (cerrar)="cerrarModal()">
+  @if (mostrarModal()) {
+    <app-formulario-piscina (piscinaAgregada)="onPiscinaAgregada()" (cancelar)="cerrarModal()" />
+  }
+</app-modal>

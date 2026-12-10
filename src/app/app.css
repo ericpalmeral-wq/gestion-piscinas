@@ -1,0 +1,13 @@
+.shell {
+  min-height: 100dvh;
+}
+.shell-main {
+  min-width: 0;
+  padding-bottom: calc(var(--bottombar-h) + var(--safe-bottom));
+}
+@media (min-width: 1024px) {
+  .shell-main {
+    margin-left: var(--rail-w);
+    padding-bottom: 0;
+  }
+}

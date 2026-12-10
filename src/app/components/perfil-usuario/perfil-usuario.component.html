@@ -1,98 +1,85 @@
-<div class="perfil-pagina">
-  <div class="perfil-contenedor">
-    <div class="perfil-encabezado">
-      <h1>👤 Mi Perfil</h1>
-      <p *ngIf="usuario()">{{ usuario()!.email }}</p>
+<div class="page page-narrow">
+  <app-page-header titulo="Mi perfil" />
+
+  @if (usuario(); as u) {
+    <section class="card pu-id">
+      <span class="pu-avatar" aria-hidden="true">{{ iniciales() }}</span>
+      <div class="pu-id-text">
+        <span class="pu-name">{{ u.nombre }}</span>
+        <span class="pu-email">{{ u.email }}</span>
+      </div>
+      <span class="badge badge-brand">{{ etiquetaRol() }}</span>
+    </section>
+  }
+
+  <form class="card" (ngSubmit)="guardarPerfil()" novalidate>
+    <div class="card-header"><h2>Datos personales</h2></div>
+    <div class="card-body form">
+      <div class="field">
+        <label class="label" for="pu-nombre">Nombre</label>
+        <input id="pu-nombre" class="input" name="nombre" autocomplete="name"
+          [ngModel]="nombreEditado()" (ngModelChange)="nombreEditado.set($event)"
+          [class.is-invalid]="!!errorPerfil()" [disabled]="guardandoPerfil()" />
+        @if (errorPerfil()) {
+          <span class="field-error">{{ errorPerfil() }}</span>
+        }
+      </div>
     </div>
-
-    <!-- Tarjeta: Datos personales -->
-    <div class="perfil-tarjeta">
-      <h2>Datos personales</h2>
-
-      <div class="campo-grupo">
-        <label for="email">Email</label>
-        <input id="email" type="text" [value]="usuario()?.email || ''" disabled class="input-deshabilitado" />
-      </div>
-
-      <div class="campo-grupo">
-        <label for="nombre">Nombre</label>
-        <input
-          id="nombre"
-          type="text"
-          [ngModel]="nombreEditado()"
-          (ngModelChange)="nombreEditado.set($event)"
-          placeholder="Tu nombre"
-          maxlength="80"
-        />
-      </div>
-
-      <div class="campo-grupo">
-        <label>Rol</label>
-        <input type="text" [value]="usuario()?.rol || ''" disabled class="input-deshabilitado" />
-      </div>
-
-      <div class="alerta alerta-error" *ngIf="errorPerfil()">{{ errorPerfil() }}</div>
-      <div class="alerta alerta-exito" *ngIf="exitoPerfil()">{{ exitoPerfil() }}</div>
-
-      <button
-        class="btn-guardar"
-        (click)="guardarPerfil()"
-        [disabled]="guardandoPerfil()"
-      >
-        {{ guardandoPerfil() ? 'Guardando...' : '💾 Guardar cambios' }}
+    <div class="card-footer">
+      <button type="submit" class="btn btn-primary"
+        [disabled]="guardandoPerfil() || nombreEditado().trim() === usuario()?.nombre">
+        {{ guardandoPerfil() ? 'Guardando…' : 'Guardar nombre' }}
       </button>
     </div>
+  </form>
 
-    <!-- Tarjeta: Cambiar contraseña -->
-    <div class="perfil-tarjeta">
-      <h2>Cambiar contraseña</h2>
-
-      <div class="campo-grupo">
-        <label for="contrasenaActual">Contraseña actual</label>
-        <input
-          id="contrasenaActual"
-          type="password"
-          [ngModel]="contrasenaActual()"
-          (ngModelChange)="contrasenaActual.set($event)"
-          placeholder="Tu contraseña actual"
-          autocomplete="current-password"
-        />
+  <form class="card" (ngSubmit)="cambiarContrasena()" novalidate>
+    <div class="card-header"><h2>Contraseña</h2></div>
+    <div class="card-body form">
+      <input type="email" name="usuario" autocomplete="username" [value]="usuario()?.email ?? ''" hidden />
+      <div class="field">
+        <label class="label" for="pu-actual">Contraseña actual</label>
+        <input id="pu-actual" class="input" name="actual" autocomplete="current-password"
+          [type]="mostrarContrasenas() ? 'text' : 'password'"
+          [ngModel]="contrasenaActual()" (ngModelChange)="contrasenaActual.set($event)" [disabled]="guardandoContrasena()" />
       </div>
-
-      <div class="campo-grupo">
-        <label for="contrasenaNueva">Nueva contraseña</label>
-        <input
-          id="contrasenaNueva"
-          type="password"
-          [ngModel]="contrasenaNueva()"
-          (ngModelChange)="contrasenaNueva.set($event)"
-          placeholder="Mínimo 6 caracteres"
-          autocomplete="new-password"
-        />
+      <div class="form-grid">
+        <div class="field">
+          <label class="label" for="pu-nueva">Nueva contraseña</label>
+          <input id="pu-nueva" class="input" name="nueva" autocomplete="new-password"
+            [type]="mostrarContrasenas() ? 'text' : 'password'"
+            [ngModel]="contrasenaNueva()" (ngModelChange)="contrasenaNueva.set($event)" [disabled]="guardandoContrasena()" />
+          <span class="hint">Mínimo 6 caracteres.</span>
+        </div>
+        <div class="field">
+          <label class="label" for="pu-confirmar">Repite la nueva</label>
+          <input id="pu-confirmar" class="input" name="confirmar" autocomplete="new-password"
+            [type]="mostrarContrasenas() ? 'text' : 'password'"
+            [ngModel]="contrasenaConfirmar()" (ngModelChange)="contrasenaConfirmar.set($event)" [disabled]="guardandoContrasena()" />
+        </div>
       </div>
-
-      <div class="campo-grupo">
-        <label for="contrasenaConfirmar">Confirmar nueva contraseña</label>
-        <input
-          id="contrasenaConfirmar"
-          type="password"
-          [ngModel]="contrasenaConfirmar()"
-          (ngModelChange)="contrasenaConfirmar.set($event)"
-          placeholder="Repite la nueva contraseña"
-          autocomplete="new-password"
-        />
-      </div>
-
-      <div class="alerta alerta-error" *ngIf="errorContrasena()">{{ errorContrasena() }}</div>
-      <div class="alerta alerta-exito" *ngIf="exitoContrasena()">{{ exitoContrasena() }}</div>
-
-      <button
-        class="btn-guardar"
-        (click)="cambiarContrasena()"
-        [disabled]="guardandoContrasena()"
-      >
-        {{ guardandoContrasena() ? 'Cambiando...' : '🔒 Cambiar contraseña' }}
+      <label class="check">
+        <input type="checkbox" [checked]="mostrarContrasenas()" (change)="mostrarContrasenas.set(!mostrarContrasenas())" />
+        Mostrar contraseñas
+      </label>
+      @if (errorContrasena()) {
+        <div class="notice notice-bad" role="alert">
+          <app-icon name="aviso" [size]="18" /> {{ errorContrasena() }}
+        </div>
+      }
+    </div>
+    <div class="card-footer">
+      <button type="submit" class="btn btn-primary" [disabled]="guardandoContrasena()">
+        {{ guardandoContrasena() ? 'Cambiando…' : 'Cambiar contraseña' }}
       </button>
     </div>
-  </div>
+  </form>
+
+  <footer class="pu-foot">
+    <span>GestiPool · © {{ anio }} EJL Piscinas</span>
+    <span class="cluster">
+      <a href="mailto:ejlpiscinas@gmail.com">Contactar</a>
+      <a routerLink="/politica-cookies">Política de cookies</a>
+    </span>
+  </footer>
 </div>

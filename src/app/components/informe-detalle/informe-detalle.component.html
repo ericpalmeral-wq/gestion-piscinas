@@ -1,114 +1,154 @@
-<div class="informe-detalle-contenedor">
-  <div class="encabezado-informe">
-    <h2>{{ esNuevo ? 'Nuevo Informe' : 'Editar Informe' }}</h2>
-    <button class="btn-volver" (click)="volver()">← Volver</button>
-  </div>
+<div class="page page-narrow">
+  <app-page-header
+    [titulo]="esNuevo() ? 'Nuevo informe' : (nombrePiscina() || 'Informe técnico')"
+    [subtitulo]="esNuevo() ? 'Revisa cada punto y marca su estado' : 'Informe técnico'"
+    volver="/informes"
+    volverTexto="Informes">
+    @if (informe() && !esNuevo()) {
+      <span ph-meta class="muted tnum">Actualizado {{ formatearFecha(informe()!.fechaActualizacion) }}</span>
+    }
+  </app-page-header>
 
-  <div *ngIf="cargando" class="estado-cargando">
-    <p>Cargando...</p>
-  </div>
-
-  <div *ngIf="error" class="mensaje-error">
-    {{ error }}
-  </div>
-
-  <form *ngIf="!cargando && informe" (ngSubmit)="guardarInforme()" class="formulario-informe">
-    <div class="seccion-info">
-      <h3>Información General</h3>
-
-      <div class="grupo-formulario">
-        <label>Piscina *</label>
-        <select [(ngModel)]="informe.piscinaId" name="piscinaId" required>
-          <option value="">Selecciona una piscina</option>
-          <option *ngFor="let p of piscinas" [value]="p.id">{{ p.nombre }}</option>
-        </select>
-      </div>
-
-      <div class="grupo-doble">
-        <div class="grupo-formulario">
-          <label>Fecha de Creación</label>
-          <input type="date" [value]="informe.fechaCreacion" disabled />
-        </div>
-        <div class="grupo-formulario">
-          <label>Última Actualización</label>
-          <input type="date" [value]="informe.fechaActualizacion" disabled />
-        </div>
-      </div>
-
-      <div class="grupo-formulario">
-        <label>Estado General *</label>
-        <select [(ngModel)]="informe.estadoGeneral" name="estadoGeneral" required>
-          <option value="bien">Bien</option>
-          <option value="regular">Regular</option>
-          <option value="mal">Mal</option>
-        </select>
-      </div>
-
-      <div class="grupo-formulario">
-        <label>Observaciones</label>
-        <textarea [(ngModel)]="informe.observacion" name="observacion" rows="12" placeholder="Escribe aquí las observaciones generales del informe..."></textarea>
-      </div>
+  @if (cargando()) {
+    <div class="skeleton skeleton-block" style="height: 160px"></div>
+    <div class="skeleton skeleton-block" style="height: 320px"></div>
+  } @else if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
     </div>
+  } @else if (informe(); as inf) {
+    <form (ngSubmit)="guardar()" novalidate>
+      <section class="card" aria-labelledby="inf-general">
+        <div class="card-header"><h2 id="inf-general">Datos generales</h2></div>
+        <div class="card-body stack">
+          <div class="field">
+            <label class="label" for="inf-piscina">Piscina</label>
+            <select id="inf-piscina" class="select" name="piscinaId" [(ngModel)]="inf.piscinaId" required
+              [attr.aria-invalid]="intentoGuardar() && !inf.piscinaId"
+              [attr.aria-describedby]="intentoGuardar() && !inf.piscinaId ? 'inf-piscina-err' : null">
+              <option value="">Elige una piscina</option>
+              @for (p of piscinas(); track p.id) {
+                <option [value]="p.id">{{ p.nombre }}</option>
+              }
+            </select>
+            @if (intentoGuardar() && !inf.piscinaId) {
+              <p class="field-error" id="inf-piscina-err">Elige la piscina del informe.</p>
+            }
+          </div>
 
-    <div class="seccion-lineas">
-      <h3>Inspecciones / Notas</h3>
-
-      <div *ngIf="informe.lineas.length === 0" class="sin-lineas">
-        <p>No hay líneas agregadas aún</p>
-      </div>
-
-      <div *ngIf="informe.lineas.length > 0" class="lista-lineas">
-        <div *ngFor="let linea of informe.lineas; let i = index" class="item-linea">
-          <div class="linea-principal">
-            <div class="linea-textos">
-              <input
-                type="text"
-                [(ngModel)]="linea.descripcion"
-                [name]="'desc-' + i"
-                placeholder="Descripción de la inspección"
-                class="input-descripcion"
-              />
-              <textarea
-                [(ngModel)]="linea.observacion"
-                [name]="'obs-' + i"
-                placeholder="Observación (opcional)"
-                class="input-observacion"
-                rows="3"
-              ></textarea>
-            </div>
-            <div class="linea-acciones">
-              <button
-                type="button"
-                (click)="ciclarEstado(linea)"
-                [ngClass]="'btn-estado btn-estado-' + linea.estado"
-              >
-                {{ linea.estado | uppercase }}
-              </button>
-              <button 
-                type="button" 
-                (click)="eliminarLinea(i)" 
-                class="btn-eliminar-linea"
-                title="Eliminar línea"
-              >
-                ✕
-              </button>
+          <div class="field">
+            <span class="label" id="inf-estado-lbl">Estado general</span>
+            <div class="inf-estado-row">
+              <div class="segmented" role="group" aria-labelledby="inf-estado-lbl">
+                @for (e of estados; track e.valor) {
+                  <button type="button" [class]="e.clase" [attr.aria-pressed]="inf.estadoGeneral === e.valor"
+                    (click)="setEstadoGeneral(e.valor)">{{ e.etiqueta }}</button>
+                }
+              </div>
+              @if (sugerido(); as s) {
+                @if (s !== inf.estadoGeneral) {
+                  <button type="button" class="btn btn-sm btn-ghost" (click)="setEstadoGeneral(s)">
+                    Según los puntos: {{ s === 'mal' ? 'Mal' : s === 'regular' ? 'Regular' : 'Bien' }}. Aplicar
+                  </button>
+                }
+              }
             </div>
           </div>
+
+          <div class="field">
+            <label class="label" for="inf-obs">Observaciones</label>
+            <textarea id="inf-obs" class="textarea" name="observacion" rows="5" [(ngModel)]="inf.observacion"
+              placeholder="Resumen para el cliente: qué está bien, qué hay que arreglar y con qué urgencia"></textarea>
+          </div>
         </div>
+      </section>
+
+      <section class="card" aria-labelledby="inf-puntos">
+        <div class="card-header inf-puntos-head">
+          <h2 id="inf-puntos">Puntos revisados</h2>
+          <div class="inf-resumen tnum" aria-live="polite">
+            <span><i class="dot"></i> {{ recuento().bien }} bien</span>
+            <span><i class="dot warn"></i> {{ recuento().regular }} regular</span>
+            <span><i class="dot bad"></i> {{ recuento().mal }} mal</span>
+          </div>
+        </div>
+
+        @if (inf.lineas.length === 0) {
+          <div class="card-body">
+            <p class="muted">Aún no hay puntos. Añádelos desde la lista de abajo o crea uno propio.</p>
+          </div>
+        } @else {
+          <ol class="inf-lineas">
+            @for (l of inf.lineas; track $index; let i = $index) {
+              <li class="inf-linea" [class.is-warn]="l.estado === 'regular'" [class.is-bad]="l.estado === 'mal'">
+                <div class="inf-linea-top">
+                  <span class="inf-num tnum" aria-hidden="true">{{ i + 1 }}</span>
+                  <label class="sr-only" [for]="'desc-' + i">Punto {{ i + 1 }}</label>
+                  <input class="input inf-desc" [id]="'desc-' + i" [name]="'desc-' + i" [(ngModel)]="l.descripcion"
+                    (ngModelChange)="tocar()" placeholder="Qué se revisa" autocomplete="off" />
+                  <div class="segmented" role="group" [attr.aria-label]="'Estado de ' + (l.descripcion || 'punto ' + (i + 1))">
+                    @for (e of estados; track e.valor) {
+                      <button type="button" [class]="e.clase" [attr.aria-pressed]="l.estado === e.valor"
+                        (click)="setEstadoLinea(l, e.valor)">{{ e.etiqueta }}</button>
+                    }
+                  </div>
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminarLinea(i)"
+                    [attr.aria-label]="'Quitar ' + (l.descripcion || 'punto ' + (i + 1))">
+                    <app-icon name="cerrar" [size]="16" />
+                  </button>
+                </div>
+                <label class="sr-only" [for]="'obs-' + i">Observación de {{ l.descripcion || 'punto ' + (i + 1) }}</label>
+                <textarea class="textarea inf-obs" [id]="'obs-' + i" [name]="'obs-' + i" rows="1"
+                  [(ngModel)]="l.observacion"
+                  [placeholder]="l.estado === 'bien' ? 'Observación (opcional)' : 'Qué falla y qué hay que hacer'"></textarea>
+              </li>
+            }
+          </ol>
+        }
+
+        <div class="card-footer stack-sm">
+          <div class="cluster">
+            <button type="button" class="btn btn-sm" (click)="agregarLinea()">
+              <app-icon name="mas" [size]="16" /> Punto propio
+            </button>
+            @if (inf.lineas.length && recuento().bien !== inf.lineas.length) {
+              <button type="button" class="btn btn-sm btn-ghost" (click)="marcarTodosBien()">
+                <app-icon name="check" [size]="16" /> Marcar todo bien
+              </button>
+            }
+          </div>
+          @if (puntosDisponibles().length) {
+            <div class="inf-sugeridos">
+              <span class="hint" id="inf-sug-lbl">Puntos habituales que faltan</span>
+              <div class="cluster" role="group" aria-labelledby="inf-sug-lbl">
+                @for (p of puntosDisponibles(); track p) {
+                  <button type="button" class="chip" (click)="agregarLinea(p)">
+                    <app-icon name="mas" [size]="14" /> {{ p }}
+                  </button>
+                }
+                @if (puntosDisponibles().length > 1) {
+                  <button type="button" class="btn btn-sm btn-ghost" (click)="agregarTodos()">Añadir todos</button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+
+      <div class="action-bar">
+        @if (!esNuevo()) {
+          <button type="button" class="btn btn-ghost inf-borrar" (click)="eliminar()">
+            <app-icon name="borrar" [size]="18" /> <span class="inf-hide-sm">Eliminar</span>
+          </button>
+        }
+        <button type="button" class="btn" (click)="descargar()" [disabled]="generando() || !inf.piscinaId">
+          <app-icon name="descargar" [size]="18" /> {{ generando() ? 'Generando…' : 'PDF' }}
+        </button>
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+          <app-icon name="guardar" [size]="18" /> {{ guardando() ? 'Guardando…' : (esNuevo() ? 'Crear informe' : 'Guardar') }}
+        </button>
       </div>
-
-      <button type="button" (click)="agregarLinea()" class="btn-agregar-linea">
-        + Agregar Inspección
-      </button>
-    </div>
-
-    <div class="botones-accion">
-      <button type="submit" [disabled]="guardando" class="btn-guardar">
-        {{ guardando ? 'Guardando...' : 'Guardar Informe' }}
-      </button>
-      <button type="button" (click)="volver()" class="btn-cancelar">
-        Cancelar
-      </button>
-    </div>
-  </form>
+    </form>
+  }
 </div>

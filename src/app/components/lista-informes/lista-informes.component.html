@@ -1,108 +1,140 @@
-<div class="informes-seccion">
-  <div class="informes-cabecera">
-    <h3>📋 Informes Técnicos</h3>
-    <button *ngIf="!cargando && informes.length > 0" (click)="crearNuevoInforme()" class="btn-crear-principal">
-      + Nuevo Informe
+<div class="page">
+  <app-page-header titulo="Informes técnicos" [subtitulo]="conteo().todos + ' informes · ' + piscinasSinInforme().length + ' piscinas sin informe'">
+    <button type="button" class="btn btn-primary" (click)="nuevo()">
+      <app-icon name="mas" [size]="18" /> Nuevo informe
     </button>
-  </div>
+  </app-page-header>
 
-  <div *ngIf="cargando" class="cargando-informes">
-    <p>Cargando informes...</p>
-  </div>
-
-  <div *ngIf="error" class="error-mensaje">
-    <p>{{ error }}</p>
-  </div>
-
-  <div *ngIf="!cargando && informes.length === 0" class="sin-informes">
-    <p>No hay informes registrados. </p>
-    <button (click)="crearNuevoInforme()" class="btn-crear">
-      + Crear Primer Informe
-    </button>
-  </div>
-
-  <div *ngIf="!cargando && informes.length > 0" class="tabla-informes-contenedor">
-    <!-- Buscador -->
-    <div class="buscador-contenedor">
-      <input 
-        type="text" 
-        class="input-buscador"
-        placeholder="🔍 Buscar por piscina..."
-        [value]="terminoBuscador"
-        (input)="actualizarBuscador($event.target.value)"
-      />
-      <div *ngIf="terminoBuscador" class="info-busqueda">
-        {{ informesFiltrados.length }} resultado(s) encontrado(s)
-      </div>
+  @if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
+      <button type="button" class="btn btn-sm" (click)="cargar()">Reintentar</button>
     </div>
+  }
 
-    <table class="tabla-informes">
-      <thead>
-        <tr>
-          <th>Piscina</th>
-          <th>Fecha Actualización</th>
-          <th>Estado</th>
-          <th>Inspecciones</th>
-          <th>Acciones</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let i of informesPaginados" class="fila-informe" (click)="verInforme(i.id)">
-          <td class="celda-piscina">{{ obtenerNombrePiscina(i.piscinaId) }}</td>
-          <td class="celda-fecha">{{ formatearFecha(i.fechaActualizacion) }}</td>
-          <td class="celda-estado">
-            <span class="badge-estado" [ngClass]="obtenerClaseEstado(i.estadoGeneral)">
-              {{ i.estadoGeneral | uppercase }}
-            </span>
-          </td>
-          <td class="celda-lineas">{{ i.lineas.length }}</td>
-          <td class="celda-acciones" (click)="$event.stopPropagation()">
-            <button class="btn-editar" (click)="verInforme(i.id)" title="Editar">
-              ✏️
-            </button>
-            <button class="btn-descargar-pdf" (click)="generarPDFInforme(i)" title="Descargar PDF">
-              📄
-            </button>
-            <button class="btn-eliminar" (click)="eliminarInforme(i.id)" title="Eliminar">
-              🗑️
-            </button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-
-    <!-- Vista de tarjetas para móvil -->
-    <div class="tarjetas-mobile">
-      <div *ngFor="let i of informesPaginados" class="tarjeta-informe" (click)="verInforme(i.id)">
-        <div class="tarjeta-cabecera">
-          <span class="tarjeta-nombre">{{ obtenerNombrePiscina(i.piscinaId) }}</span>
-          <span class="badge-estado" [ngClass]="obtenerClaseEstado(i.estadoGeneral)">
-            {{ i.estadoGeneral | uppercase }}
-          </span>
-        </div>
-        <div class="tarjeta-info">
-          <span class="tarjeta-meta">📅 {{ formatearFecha(i.fechaActualizacion) }}</span>
-          <span class="tarjeta-meta">🔍 {{ i.lineas.length }} inspecciones</span>
-        </div>
-        <div class="tarjeta-acciones" (click)="$event.stopPropagation()">
-          <button class="btn-editar" (click)="verInforme(i.id)" title="Editar">✏️ Editar</button>
-          <button class="btn-descargar-pdf" (click)="generarPDFInforme(i)" title="Descargar PDF">📄 PDF</button>
-          <button class="btn-eliminar" (click)="eliminarInforme(i.id)" title="Eliminar">🗑️</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Paginación -->
-    <div *ngIf="informes.length > elementosPorPagina" class="paginacion">
-      <button (click)="paginaAnterior()" [disabled]="paginaActual === 0" class="btn-paginacion">
-        ← Anterior
+  <div class="filters">
+    <label class="input-group search">
+      <app-icon name="buscar" [size]="18" />
+      <span class="sr-only">Buscar informes</span>
+      <input type="search" class="input" placeholder="Buscar por piscina"
+        [value]="busqueda()" (input)="buscar($any($event.target).value)" />
+    </label>
+    <div class="chips" role="group" aria-label="Filtrar por estado general">
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'todos'" (click)="setFiltro('todos')">
+        Todos <span class="count">{{ conteo().todos }}</span>
       </button>
-      <span class="info-pagina">
-        Página {{ paginaActual + 1 }} de {{ totalPaginas }}
-      </span>
-      <button (click)="paginaSiguiente()" [disabled]="paginaActual === totalPaginas - 1" class="btn-paginacion">
-        Siguiente →
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'mal'" (click)="setFiltro('mal')">
+        <i class="dot bad"></i> Mal <span class="count">{{ conteo().mal }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'regular'" (click)="setFiltro('regular')">
+        <i class="dot warn"></i> Regular <span class="count">{{ conteo().regular }}</span>
+      </button>
+      <button type="button" class="chip" [attr.aria-pressed]="filtro() === 'bien'" (click)="setFiltro('bien')">
+        <i class="dot"></i> Bien <span class="count">{{ conteo().bien }}</span>
       </button>
     </div>
   </div>
+
+  @if (cargando()) {
+    <div class="skeleton skeleton-block" style="height: 280px"></div>
+  } @else if (filtrados().length === 0) {
+    <div class="card">
+      @if (informes().length === 0) {
+        <app-empty-state icono="informe" titulo="Aún no hay informes"
+          texto="El informe técnico recoge el estado de la sala de máquinas, la seguridad y la documentación de cada piscina.">
+          <button type="button" class="btn btn-primary" (click)="nuevo()">
+            <app-icon name="mas" [size]="18" /> Crear el primero
+          </button>
+        </app-empty-state>
+      } @else {
+        <app-empty-state icono="buscar" titulo="Ningún informe coincide" texto="Prueba con otra piscina o cambia el filtro." />
+      }
+    </div>
+  } @else {
+    <div class="table-wrap">
+      <table class="table table-cards">
+        <thead>
+          <tr>
+            <th scope="col">Piscina</th>
+            <th scope="col">Estado general</th>
+            <th scope="col">Puntos revisados</th>
+            <th scope="col">Actualizado</th>
+            <th scope="col"><span class="sr-only">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (i of paginados(); track i.id) {
+            @let r = recuento(i);
+            <tr>
+              <td class="cell-primary" data-label="Piscina">
+                <a class="li-title" [routerLink]="['/informes', i.id]">{{ nombrePiscina(i.piscinaId) }}</a>
+              </td>
+              <td data-label="Estado general">
+                <span class="badge" [class]="CLASE[i.estadoGeneral]">{{ ETIQUETA[i.estadoGeneral] }}</span>
+              </td>
+              <td data-label="Puntos revisados">
+                @if (r.total) {
+                  <div class="li-mix" role="img"
+                    [attr.aria-label]="r.bien + ' bien, ' + r.regular + ' regular, ' + r.mal + ' mal'">
+                    <span class="li-bar" aria-hidden="true">
+                      @if (r.bien) { <i class="is-ok" [style.flex-grow]="r.bien"></i> }
+                      @if (r.regular) { <i class="is-warn" [style.flex-grow]="r.regular"></i> }
+                      @if (r.mal) { <i class="is-bad" [style.flex-grow]="r.mal"></i> }
+                    </span>
+                    <span class="li-nums tnum" aria-hidden="true">
+                      {{ r.bien }} · <span class="txt-warn">{{ r.regular }}</span> · <span class="txt-bad">{{ r.mal }}</span>
+                    </span>
+                  </div>
+                } @else {
+                  <span class="muted">Sin puntos</span>
+                }
+              </td>
+              <td class="tnum" data-label="Actualizado">{{ formatearFecha(i.fechaActualizacion) }}</td>
+              <td class="cell-actions">
+                <div class="cluster">
+                  <button type="button" class="btn btn-sm btn-ghost" (click)="descargar(i)" [disabled]="generando() === i.id">
+                    <app-icon name="descargar" [size]="16" /> {{ generando() === i.id ? 'Generando…' : 'PDF' }}
+                  </button>
+                  <a class="btn btn-sm btn-ghost btn-icon" [routerLink]="['/informes', i.id]" aria-label="Editar informe">
+                    <app-icon name="editar" [size]="16" />
+                  </a>
+                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(i)" aria-label="Eliminar informe">
+                    <app-icon name="borrar" [size]="16" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (totalPaginas() > 1) {
+      <nav class="pagination" aria-label="Paginación">
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() - 1)" [disabled]="pagina() === 0">
+          <app-icon name="chevron-izq" [size]="16" /> Anterior
+        </button>
+        <span class="tnum">Página {{ pagina() + 1 }} de {{ totalPaginas() }}</span>
+        <button type="button" class="btn btn-sm" (click)="irAPagina(pagina() + 1)" [disabled]="pagina() >= totalPaginas() - 1">
+          Siguiente <app-icon name="chevron-der" [size]="16" />
+        </button>
+      </nav>
+    }
+  }
+
+  @if (!cargando() && piscinasSinInforme().length) {
+    <section class="card" aria-labelledby="sin-informe">
+      <div class="card-header"><h2 id="sin-informe">Piscinas sin informe</h2></div>
+      <div class="card-body">
+        <div class="cluster">
+          @for (p of piscinasSinInforme(); track p.id) {
+            <button type="button" class="chip" (click)="nuevo(p.id)">
+              <app-icon name="mas" [size]="14" /> {{ p.nombre }}
+            </button>
+          }
+        </div>
+      </div>
+    </section>
+  }
 </div>

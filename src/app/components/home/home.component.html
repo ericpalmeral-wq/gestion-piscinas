@@ -1,733 +1,643 @@
-<div class="home-container">
-  <section class="hero">
-    <div class="hero-content">
-      <h1 class="hero-title">Bienvenido a <span class="brand-highlight">GestiPool</span></h1>
-      <p class="hero-subtitle" *ngIf="usuarioActual()">
-        {{ usuarioActual()!.nombre }} — <span class="rol-badge">{{ usuarioActual()!.rol | uppercase }}</span>
-      </p>
-      <button *ngIf="usuarioActual()?.rol === 'administrador'" class="btn-generar-controles"
-        (click)="generarControlesDiarios()" [disabled]="generandoControles()">
-        {{ generandoControles() ? '⏳ Generando...' : '📋 Generar Controles Diarios' }}
-      </button>
+<div class="page">
+  <app-page-header
+    [titulo]="primerNombre() ? 'Hola, ' + primerNombre() : 'Inicio'"
+    [subtitulo]="subtitulo()"
+  >
+    @if (rol() === 'administrador' || rol() === 'gestor') {
+      <a routerLink="/piscinas" [queryParams]="{ nueva: 1 }" class="btn btn-primary">
+        <app-icon name="mas" [size]="18" /> Nueva piscina
+      </a>
+    }
+  </app-page-header>
+
+  @if (cargando()) {
+    <div class="loading" aria-busy="true" aria-label="Cargando">
+      <div class="mosaic">
+        @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
+          <span class="skeleton tile-skel"></span>
+        }
+      </div>
+      <span class="skeleton skeleton-block"></span>
     </div>
-  </section>
-
-  <!-- Cargando -->
-  <div *ngIf="cargando()" class="dashboard-cargando">
-    <p>Cargando dashboard...</p>
-  </div>
-
-
-  <!-- ========== DASHBOARD PRINCIPAL (solo admin) ========== -->
-  <section class="dashboard-section"
-    *ngIf="!cargando() && usuarioActual() && (usuarioActual()?.rol === 'administrador' )">
-    <div class="dashboard-grid">
-
-      <!-- Panel: Últimas Piscinas -->
-      <div class="panel">
-        <div class="panel-header" style="border-color: #3b82f6">
-          <span class="panel-icon" style="background: #3b82f6">🏊</span>
-          <h3>Últimas Piscinas</h3>
-          <a routerLink="/piscinas" class="panel-link">Ver todas →</a>
-        </div>
-        <div class="panel-body">
-          <div *ngIf="ultimasPiscinas().length === 0" class="panel-vacio">No hay piscinas registradas</div>
-          <div *ngFor="let p of ultimasPiscinas()" class="panel-item">
-            <a [routerLink]="['/piscinas', p.id]" class="item-link">
-              <div class="item-principal">
-                <span class="item-nombre">{{ p.nombre }}</span>
-                <span class="item-badge" [style.background]="p.estado === 'abierta' ? '#10b981' : '#6b7280'">
-                  {{ p.estado }}
+  } @else {
+    <!-- ================= ADMINISTRADOR ================= -->
+    @if (rol() === 'administrador' || rol() === 'gestor') {
+      @if (piscinasFueraDeRango().length || piscinasLimpiezaAtrasada().length || revisionesVisibles().length) {
+        <section class="section" aria-labelledby="avisos-titulo">
+          <h2 id="avisos-titulo" class="sr-only">Avisos</h2>
+          <div class="alert-list">
+            @for (p of piscinasFueraDeRango().slice(0, 4); track p.id) {
+              <a class="alert-row is-bad" [routerLink]="['/piscinas', p.id]">
+                <span class="alert-mark"><app-icon name="alerta" [size]="16" /></span>
+                <span class="alert-text">
+                  <strong>{{ p.nombre }}: parámetros fuera de rango</strong>
+                  pH {{ p.pHAgua }} · cloro {{ p.nivelCloro }} ppm
                 </span>
-              </div>
-              <div class="item-detalle">
-                <span>📍 {{ p.ubicacion }}</span>
-                <span>{{ formatearFecha(p.fechaCreacion) }}</span>
-              </div>
-            </a>
-          </div>
-        </div>
-      </div>
-
-      <!-- Panel: Últimos Informes -->
-      <div class="panel">
-        <div class="panel-header" style="border-color: #10b981">
-          <span class="panel-icon" style="background: #10b981">📊</span>
-          <h3>Últimos Informes</h3>
-          <a routerLink="/informes" class="panel-link">Ver todos →</a>
-        </div>
-        <div class="panel-body">
-          <div *ngIf="ultimosInformes().length === 0" class="panel-vacio">No hay informes registrados</div>
-          <div *ngFor="let inf of ultimosInformes()" class="panel-item">
-            <a [routerLink]="['/informes', inf.id]" class="item-link">
-              <div class="item-principal">
-                <span class="item-nombre">Informe #{{ inf.id?.substring(0, 6) }}</span>
-                <span class="item-badge" [ngClass]="{
-                  'badge-bien': inf.estadoGeneral === 'bien',
-                  'badge-regular': inf.estadoGeneral === 'regular',
-                  'badge-mal': inf.estadoGeneral === 'mal'
-                }">{{ inf.estadoGeneral | uppercase }}</span>
-              </div>
-              <div class="item-detalle">
-                <span>📅 {{ formatearFecha(inf.fechaActualizacion) }}</span>
-                <span>{{ inf.lineas.length }} inspecciones</span>
-              </div>
-            </a>
-          </div>
-        </div>
-      </div>
-
-      <!-- Panel: Últimos Presupuestos -->
-      <div class="panel">
-        <div class="panel-header" style="border-color: #f59e0b">
-          <span class="panel-icon" style="background: #f59e0b">💰</span>
-          <h3>Últimos Presupuestos</h3>
-          <a routerLink="/presupuestos" class="panel-link">Ver todos →</a>
-        </div>
-        <div class="panel-body">
-          <div *ngIf="ultimosPresupuestos().length === 0" class="panel-vacio">No hay presupuestos registrados</div>
-          <div *ngFor="let pres of ultimosPresupuestos()" class="panel-item">
-            <div class="item-link">
-              <div class="item-principal">
-                <span class="item-nombre">{{ pres.descripcion }}</span>
-                <span class="item-badge badge-clickeable"
-                  [ngClass]="pres.estado === 'pendiente' ? 'badge-pendiente' : 'badge-aceptado'"
-                  (click)="cambiarEstadoPresupuesto(pres, $event)" title="Click para cambiar estado">
-                  {{ pres.estado | uppercase }}
+                <app-icon name="chevron-der" [size]="18" />
+              </a>
+            }
+            @if (piscinasLimpiezaAtrasada().length) {
+              <a class="alert-row is-warn" routerLink="/piscinas" [queryParams]="{ estado: 'warn' }">
+                <span class="alert-mark"><app-icon name="reloj" [size]="16" /></span>
+                <span class="alert-text">
+                  <strong>{{ piscinasLimpiezaAtrasada().length }} {{ piscinasLimpiezaAtrasada().length === 1 ? 'piscina' : 'piscinas' }} con la limpieza atrasada</strong>
+                  Según la frecuencia de {{ temporada() }}
                 </span>
-              </div>
-              <div class="item-detalle">
-                <span>📅 {{ formatearFecha(pres.fechaCreacion) }}</span>
-                <span class="item-monto">{{ getTotalLineas(pres.lineas) | number:'1.2-2' }} €</span>
-              </div>
+                <app-icon name="chevron-der" [size]="18" />
+              </a>
+            }
+@for (r of revisionesVisibles().slice(0, 3); track r.componente.id) {
+              <a class="alert-row" [class.is-bad]="r.dias < 0" [class.is-warn]="r.dias >= 0"
+                [routerLink]="['/piscinas', r.componente.piscinaId]" [queryParams]="{ tab: 'componentes' }">
+                <span class="alert-mark"><app-icon name="engranaje" [size]="16" /></span>
+                <span class="alert-text">
+                  <strong>{{ r.componente.nombre }} · {{ nombrePiscina(r.componente.piscinaId) }}</strong>
+                  {{ textoRevision(r) }}
+                </span>
+                <app-icon name="chevron-der" [size]="18" />
+              </a>
+            }
+            @if (revisionesVisibles().length > 3) {
+              <p class="muted text-sm">Y {{ revisionesVisibles().length - 3 }} revisiones más en la pestaña «Componentes» de cada piscina.</p>
+            }
+            @if (piscinasFueraDeRango().length > 4) {
+              <a class="alert-row is-bad" routerLink="/piscinas" [queryParams]="{ estado: 'bad' }">
+                <span class="alert-mark"><app-icon name="alerta" [size]="16" /></span>
+                <span class="alert-text"><strong>Y {{ piscinasFueraDeRango().length - 4 }} más</strong></span>
+                <app-icon name="chevron-der" [size]="18" />
+              </a>
+            }
+          </div>
+        </section>
+      }
+
+      <div class="dash">
+        <section class="section dash-main" aria-labelledby="mosaico-titulo">
+          <div class="section-head">
+            <h2 id="mosaico-titulo" class="section-title">
+              Piscinas <span class="muted num">{{ piscinas().length }}</span>
+            </h2>
+            <div class="mosaic-legend">
+              <span><i></i>{{ conteoEstados().ok }} correctas</span>
+              <span><i class="warn"></i>{{ conteoEstados().warn }} limpieza atrasada</span>
+              <span><i class="bad"></i>{{ conteoEstados().bad }} fuera de rango</span>
+              <span><i class="off"></i>{{ conteoEstados().off }} cerradas</span>
             </div>
           </div>
-        </div>
+          @if (teselas().length) {
+            <div class="mosaic">
+              @for (t of teselas(); track t.piscina.id; let i = $index) {
+                <a
+                  class="tile"
+                  [class.tile-warn]="t.estado === 'warn'"
+                  [class.tile-bad]="t.estado === 'bad'"
+                  [class.tile-off]="t.estado === 'off'"
+                  [style.--i]="i"
+                  [routerLink]="['/piscinas', t.piscina.id]"
+                  [attr.aria-label]="t.piscina.nombre + ': ' + ETIQUETA_TESELA[t.estado]"
+                >
+                  <span class="tile-name">{{ t.piscina.nombre }}</span>
+                  <span class="tile-meta">
+                    @if (t.estado === 'bad') {
+                      pH {{ t.piscina.pHAgua }} · Cl {{ t.piscina.nivelCloro }}
+                    } @else {
+                      {{ t.piscina.tipo === 'comunidad' ? 'Comunidad' : 'Privada' }}
+                    }
+                  </span>
+                </a>
+              }
+            </div>
+          } @else {
+            <div class="card">
+              <app-empty-state icono="piscina" titulo="Aún no hay piscinas" texto="Da de alta la primera para empezar a llevar su mantenimiento.">
+                <a routerLink="/piscinas" [queryParams]="{ nueva: 1 }" class="btn btn-primary">
+                  <app-icon name="mas" [size]="18" /> Nueva piscina
+                </a>
+              </app-empty-state>
+            </div>
+          }
+
+          <div class="summary card">
+            <dl class="summary-figs">
+              <div>
+                <dt>En servicio</dt>
+                <dd class="num">{{ abiertas() }} <small>de {{ piscinas().length }}</small></dd>
+              </div>
+              <div>
+                <dt>Cuotas al mes</dt>
+                <dd class="num nowrap">{{ totalCuotas() | number: '1.0-0' }}&nbsp;<small>€</small></dd>
+              </div>
+              <div>
+                <dt>Tareas abiertas</dt>
+                <dd class="num">{{ tareasAbiertas().length }}</dd>
+              </div>
+            </dl>
+            <div class="products">
+              <h3 class="products-title">Productos <span class="muted">· litros, todas las piscinas</span></h3>
+              <ul class="bars" role="list">
+                @for (f of productos(); track f.clave) {
+                  <li class="bar-row" [attr.title]="f.etiqueta + ': ' + (f.valor | number: '1.0-1') + ' L en ' + f.piscinas + ' piscinas'">
+                    <span class="bar-label">{{ f.etiqueta }}</span>
+                    <span class="bar-track"><span class="bar" [style.width.%]="f.porcentaje"></span></span>
+                    <span class="bar-value num">{{ f.valor | number: '1.0-1' }} L</span>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <aside class="dash-side">
+          <section class="card">
+            <header class="card-header">
+              <h2>Tareas abiertas</h2>
+              <a routerLink="/tareas" class="text-sm">Ver todas</a>
+            </header>
+            <div class="card-body">
+              @if (tareasAbiertas().length) {
+                <ul class="rows" role="list">
+                  @for (t of tareasAbiertas().slice(0, 6); track t.id) {
+                    <li>
+                      <button type="button" class="row" (click)="abrirDetalleTarea(t)">
+                        <span class="row-main">
+                          <strong>{{ t.descripcion }}</strong>
+                          <span class="muted text-sm">{{ nombrePiscina(t.piscinaId) }} · vence {{ fechaRelativa(t.fechaVencimiento) }}</span>
+                        </span>
+                        <span class="badge" [class]="'badge ' + CLASE_ESTADO_TAREA[t.estado]">{{ ETIQUETA_ESTADO_TAREA[t.estado] }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="muted text-sm">No hay tareas pendientes.</p>
+              }
+            </div>
+          </section>
+
+          <section class="card">
+            <header class="card-header">
+              <h2>Presupuestos</h2>
+              <a routerLink="/presupuestos" class="text-sm">Ver todos</a>
+            </header>
+            <div class="card-body">
+              @if (ultimosPresupuestos().length) {
+                <ul class="rows" role="list">
+                  @for (p of ultimosPresupuestos(); track p.id) {
+                    <li class="row row-static">
+                      <a class="row-main" [routerLink]="['/presupuestos', p.id]">
+                        <strong>{{ p.descripcion || 'Presupuesto' }}</strong>
+                        <span class="muted text-sm">{{ nombrePiscina(p.piscinaId) }} · {{ totalLineas(p.lineas) | number: '1.2-2' }} €</span>
+                      </a>
+                      <button
+                        type="button"
+                        class="badge badge-btn"
+                        [class.badge-ok]="p.estado === 'aceptado'"
+                        [class.badge-outline]="p.estado !== 'aceptado'"
+                        (click)="cambiarEstadoPresupuesto(p)"
+                        [attr.aria-label]="'Estado: ' + p.estado + '. Pulsa para cambiarlo'"
+                      >
+                        {{ p.estado === 'aceptado' ? 'Aceptado' : 'Pendiente' }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="muted text-sm">Sin presupuestos todavía.</p>
+              }
+            </div>
+          </section>
+
+          <section class="card">
+            <header class="card-header">
+              <h2>Informes recientes</h2>
+              <a routerLink="/informes" class="text-sm">Ver todos</a>
+            </header>
+            <div class="card-body">
+              @if (ultimosInformes().length) {
+                <ul class="rows" role="list">
+                  @for (inf of ultimosInformes(); track inf.id) {
+                    <li>
+                      <a class="row" [routerLink]="['/informes', inf.id]">
+                        <span class="row-main">
+                          <strong>{{ nombrePiscina(inf.piscinaId) }}</strong>
+                          <span class="muted text-sm">{{ formatearFecha(inf.fechaActualizacion) }} · {{ inf.lineas.length }} puntos</span>
+                        </span>
+                        <span
+                          class="badge"
+                          [class.badge-ok]="inf.estadoGeneral === 'bien'"
+                          [class.badge-warn]="inf.estadoGeneral === 'regular'"
+                          [class.badge-bad]="inf.estadoGeneral === 'mal'"
+                        >{{ inf.estadoGeneral === 'bien' ? 'Bien' : inf.estadoGeneral === 'regular' ? 'Regular' : 'Mal' }}</span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="muted text-sm">Sin informes todavía.</p>
+              }
+            </div>
+          </section>
+        </aside>
       </div>
+    }
 
-      <!-- Panel: Últimas Tareas -->
-      <div class="panel">
-        <div class="panel-header" style="border-color: #8b5cf6">
-          <span class="panel-icon" style="background: #8b5cf6">✅</span>
-          <h3>Últimas Tareas</h3>
-          <a routerLink="/tareas" class="panel-link">Ver todas →</a>
+    <!-- ================= GESTOR ================= -->
+    @if (rol() === 'gestor') {
+      <section class="section">
+        <div class="tabs" role="tablist" aria-label="Tareas">
+          <button type="button" role="tab" class="tab" [attr.aria-selected]="tabGestor() === 'activas'" (click)="tabGestor.set('activas')">
+            Tareas <span class="count">{{ tareasActivasGestor().length }}</span>
+          </button>
+          <button type="button" role="tab" class="tab" [attr.aria-selected]="tabGestor() === 'facturadas'" (click)="tabGestor.set('facturadas')">
+            Facturadas <span class="count">{{ tareasFacturadasGestor().length }}</span>
+          </button>
         </div>
-        <div class="panel-body">
-          <div *ngIf="ultimasTareas().length === 0" class="panel-vacio">No hay tareas registradas</div>
-          <div *ngFor="let t of ultimasTareas()" class="panel-item panel-item-clickeable"
-            (click)="abrirDetalleTarea(t)">
-            <div class="item-link">
-              <div class="item-principal">
-                <span class="item-nombre">{{ t.descripcion }}</span>
-                <span class="item-badge badge-clickeable" [ngClass]="{
-                  'badge-pendiente': t.estado === 'pendiente',
-                  'badge-progreso': t.estado === 'en progreso',
-                  'badge-completada': t.estado === 'completada'
-                }" (click)="cambiarEstadoTarea(t, $event)" title="Click para cambiar estado">{{ t.estado | uppercase
-                  }}</span>
-              </div>
-              <div class="item-detalle">
-                <span>📅 {{ formatearFecha(t.fechaVencimiento) }}</span>
-                <span class="item-prioridad" [ngClass]="'prioridad-' + t.prioridad">{{ t.prioridad | uppercase }}</span>
-              </div>
+
+        @if (tabGestor() === 'activas') {
+          @if (tareasActivasGestor().length === 0) {
+            <div class="card"><app-empty-state icono="tareas" titulo="No hay tareas" texto="Cuando se creen tareas aparecerán aquí." /></div>
+          } @else {
+            <div class="toolbar">
+              <label class="input-group">
+                <app-icon name="buscar" [size]="18" />
+                <span class="sr-only">Buscar tareas</span>
+                <input
+                  type="search"
+                  class="input"
+                  placeholder="Buscar por descripción o piscina"
+                  [value]="terminoBuscadorGestor()"
+                  (input)="buscarGestor($any($event.target).value)"
+                />
+              </label>
+              @if (terminoBuscadorGestor()) {
+                <span class="muted text-sm">{{ tareasFiltradas().length }} resultados</span>
+              }
             </div>
+            <div class="table-wrap">
+              <table class="table table-cards">
+                <thead>
+                  <tr>
+                    <th>Descripción</th>
+                    <th>Piscina</th>
+                    <th>Vence</th>
+                    <th>Estado</th>
+                    <th>Prioridad</th>
+                    <th><span class="sr-only">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (t of tareasPaginadasGestor(); track t.id) {
+                    <tr class="is-clickable" (click)="abrirDetalleTarea(t)">
+                      <td class="cell-primary">{{ t.descripcion }}</td>
+                      <td data-label="Piscina">{{ nombrePiscina(t.piscinaId) }}</td>
+                      <td data-label="Vence" class="num">{{ formatearFecha(t.fechaVencimiento) }}</td>
+                      <td data-label="Estado"><span [class]="'badge ' + CLASE_ESTADO_TAREA[t.estado]">{{ ETIQUETA_ESTADO_TAREA[t.estado] }}</span></td>
+                      <td data-label="Prioridad"><span [class]="'badge ' + CLASE_PRIORIDAD[t.prioridad]">{{ t.prioridad }}</span></td>
+                      <td class="cell-actions" (click)="$event.stopPropagation()">
+                        <div class="cluster">
+                          <button type="button" class="btn btn-sm" (click)="facturarTareaGestor(t)">
+                            <app-icon name="dinero" [size]="16" /> Facturar
+                          </button>
+                          <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="eliminarTareaGestor(t)" aria-label="Eliminar tarea">
+                            <app-icon name="borrar" [size]="18" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="muted">Ninguna tarea coincide con la búsqueda.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (totalPaginasGestor() > 1) {
+              <nav class="pagination" aria-label="Paginación">
+                <button type="button" class="btn btn-sm" (click)="paginaAnteriorGestor()" [disabled]="paginaActualGestor() === 0">
+                  <app-icon name="chevron-izq" [size]="16" /> Anterior
+                </button>
+                <span class="num">Página {{ paginaActualGestor() + 1 }} de {{ totalPaginasGestor() }}</span>
+                <button type="button" class="btn btn-sm" (click)="paginaSiguienteGestor()" [disabled]="paginaActualGestor() >= totalPaginasGestor() - 1">
+                  Siguiente <app-icon name="chevron-der" [size]="16" />
+                </button>
+              </nav>
+            }
+          }
+        } @else {
+          @if (tareasFacturadasGestor().length === 0) {
+            <div class="card"><app-empty-state icono="dinero" titulo="No hay tareas facturadas" texto="Las tareas que marques como facturadas aparecerán aquí." /></div>
+          } @else {
+            <div class="table-wrap">
+              <table class="table table-cards">
+                <thead>
+                  <tr>
+                    <th>Descripción</th>
+                    <th>Piscina</th>
+                    <th>Fecha</th>
+                    <th>Prioridad</th>
+                    <th><span class="sr-only">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (t of tareasFacturadasGestor(); track t.id) {
+                    <tr class="is-clickable" (click)="abrirDetalleTarea(t)">
+                      <td class="cell-primary">{{ t.descripcion }}</td>
+                      <td data-label="Piscina">{{ nombrePiscina(t.piscinaId) }}</td>
+                      <td data-label="Fecha" class="num">{{ formatearFecha(t.fechaVencimiento) }}</td>
+                      <td data-label="Prioridad"><span [class]="'badge ' + CLASE_PRIORIDAD[t.prioridad]">{{ t.prioridad }}</span></td>
+                      <td class="cell-actions" (click)="$event.stopPropagation()">
+                        <button type="button" class="btn btn-sm" (click)="desfacturarTareaGestor(t)">
+                          <app-icon name="flecha-izq" [size]="16" /> Quitar de facturadas
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+      </section>
+    }
+
+    <!-- ================= TÉCNICO ================= -->
+    @if (rol() === 'tecnico') {
+      @if (revisionesVisibles().length) {
+        <section class="section" aria-labelledby="avisos-tecnico">
+          <h2 id="avisos-tecnico" class="sr-only">Revisiones de equipos</h2>
+          <div class="alert-list">
+            @for (r of revisionesVisibles().slice(0, 3); track r.componente.id) {
+              <a class="alert-row" [class.is-bad]="r.dias < 0" [class.is-warn]="r.dias >= 0"
+                [routerLink]="['/piscinas', r.componente.piscinaId]" [queryParams]="{ tab: 'componentes' }">
+                <span class="alert-mark"><app-icon name="engranaje" [size]="16" /></span>
+                <span class="alert-text">
+                  <strong>{{ r.componente.nombre }} · {{ nombrePiscina(r.componente.piscinaId) }}</strong>
+                  {{ textoRevision(r) }}
+                </span>
+                <app-icon name="chevron-der" [size]="18" />
+              </a>
+            }
+            @if (revisionesVisibles().length > 3) {
+              <p class="muted text-sm">Y {{ revisionesVisibles().length - 3 }} revisiones más en la pestaña «Componentes» de cada piscina.</p>
+            }
+          </div>
+        </section>
+      }
+      <section class="section" aria-labelledby="mis-piscinas">
+        <div class="section-head">
+          <h2 id="mis-piscinas" class="section-title">Mis piscinas <span class="muted num">{{ piscinasDelTecnico().length }}</span></h2>
+          <div class="mosaic-legend">
+            <span><i></i>Correcta</span>
+            <span><i class="warn"></i>Limpieza atrasada</span>
+            <span><i class="bad"></i>Fuera de rango</span>
+            <span><i class="off"></i>Cerrada</span>
           </div>
         </div>
-      </div>
-
-    </div>
-
-    <!-- Fila inferior: stat + gráfica -->
-    <div class="fila-inferior">
-
-      <!-- Panel: Total de Piscinas -->
-      <div class="panel panel-stat-piscinas">
-        <div class="panel-header" style="border-color: #6366f1">
-          <span class="panel-icon" style="background: #6366f1">🏊</span>
-          <h3>Total de Piscinas</h3>
-        </div>
-        <div class="panel-body stat-body">
-          <div class="stat-numero">{{ todasLasPiscinasGrafica().length }}</div>
-          <div class="stat-subtexto">piscinas registradas</div>
-          <div class="stat-detalle">
-            <span class="stat-chip" style="background:#d1fae5;color:#065f46">
-              {{ getPiscinasPorEstado('abierta') }} abiertas
-            </span>
-            <span class="stat-chip" style="background:#f3f4f6;color:#374151">
-              {{ getPiscinasPorEstado('cerrada') }} cerradas
-            </span>
-          </div>
-          <div class="stat-cuotas">
-            <span class="stat-cuotas-label">Total cuotas/mes:</span>
-            <span class="stat-cuotas-valor">{{ getTotalCuotas() | number:'1.2-2' }} €</span>
-          </div>
-          <a routerLink="/piscinas" class="stat-link">Ver todas →</a>
-        </div>
-      </div>
-
-      <!-- Panel: Gráfica de columnas de productos -->
-      <div class="panel panel-grafica panel-grafica-flex">
-        <div class="panel-header" style="border-color: #06b6d4">
-          <span class="panel-icon" style="background: #06b6d4">📊</span>
-          <h3>Resumen de Productos</h3>
-        </div>
-      <div class="panel-body grafica-col-body">
-        <div *ngIf="todasLasPiscinasGrafica().length === 0" class="panel-vacio">No hay datos</div>
-        <div *ngIf="todasLasPiscinasGrafica().length > 0" class="grafica-col-contenedor">
-
-          <!-- Eje Y: líneas de guía -->
-          <div class="grafica-col-eje-y">
-            <span>{{ getMaxColumna() | number:'1.0-0' }}</span>
-            <span>{{ (getMaxColumna() * 0.75) | number:'1.0-0' }}</span>
-            <span>{{ (getMaxColumna() * 0.5) | number:'1.0-0' }}</span>
-            <span>{{ (getMaxColumna() * 0.25) | number:'1.0-0' }}</span>
-            <span>0</span>
-          </div>
-
-          <!-- Columnas -->
-          <div class="grafica-col-area">
-            <!-- Líneas de guía horizontales -->
-            <div class="guia-lineas">
-              <div class="guia-linea"></div>
-              <div class="guia-linea"></div>
-              <div class="guia-linea"></div>
-              <div class="guia-linea"></div>
-              <div class="guia-linea"></div>
-            </div>
-
-            <!-- Columna: Consumo semanal -->
-            <div class="grafica-col-grupo">
-              <span class="grafica-col-valor">{{ getTotalConsumo() | number:'1.0-0' }} L</span>
-              <div class="grafica-col-barra-wrap">
-                <div class="grafica-col-barra"
-                  [style.height.%]="getColumnaPercent(getTotalConsumo())"
-                  style="background: linear-gradient(180deg,#38bdf8,#0ea5e9)">
-                </div>
-              </div>
-              <span class="grafica-col-etiqueta">💧 Consumo</span>
-            </div>
-
-            <!-- Columna: Algibón -->
-            <div class="grafica-col-grupo">
-              <span class="grafica-col-valor">{{ getTotalAlgibon() | number:'1.0-0' }} L</span>
-              <div class="grafica-col-barra-wrap">
-                <div class="grafica-col-barra"
-                  [style.height.%]="getColumnaPercent(getTotalAlgibon())"
-                  style="background: linear-gradient(180deg,#34d399,#10b981)">
-                </div>
-              </div>
-              <span class="grafica-col-etiqueta">🌿 Algibón</span>
-            </div>
-
-            <!-- Columna: Baja pH -->
-            <div class="grafica-col-grupo">
-              <span class="grafica-col-valor">{{ getTotalBajaPH() | number:'1.0-0' }} L</span>
-              <div class="grafica-col-barra-wrap">
-                <div class="grafica-col-barra"
-                  [style.height.%]="getColumnaPercent(getTotalBajaPH())"
-                  style="background: linear-gradient(180deg,#fbbf24,#f59e0b)">
-                </div>
-              </div>
-              <span class="grafica-col-etiqueta">🔽 Baja pH</span>
-            </div>
-
-          </div>
-        </div>
-      </div><!-- /panel-body -->
-      </div><!-- /panel gráfica -->
-
-    </div><!-- /fila-inferior -->
-  </section>
-
-  <!-- ========== DASHBOARD GESTOR (solo visible para gestores) ========== -->
-  <section class="dashboard-section dashboard-gestor" *ngIf="!cargando() && usuarioActual()?.rol === 'gestor'">
-    <div class="seccion-header">
-      <h2>✅ Gestión de Tareas</h2>
-      <p>Listado completo de tareas del sistema</p>
-    </div>
-
-    <!-- Pestañas -->
-    <div class="tabs-gestor" role="tablist">
-      <button type="button" role="tab" class="tab-gestor" [class.activa]="tabGestor === 'activas'"
-        [attr.aria-selected]="tabGestor === 'activas'" (click)="tabGestor = 'activas'">
-        ✅ Tareas <span class="tab-contador">{{ tareasFiltradasTotalGestor }}</span>
-      </button>
-      <button type="button" role="tab" class="tab-gestor" [class.activa]="tabGestor === 'facturadas'"
-        [attr.aria-selected]="tabGestor === 'facturadas'" (click)="tabGestor = 'facturadas'">
-        🧾 Facturadas <span class="tab-contador">{{ tareasFacturadasGestor.length }}</span>
-      </button>
-    </div>
-
-    <ng-container *ngIf="tabGestor === 'activas'">
-    <div *ngIf="todasLasTareasGestor().length === 0" class="panel-vacio-gestor">
-      <p class="icono-vacio">📋</p>
-      <h3>No hay tareas registradas</h3>
-      <p>Actualmente no hay ninguna tarea en el sistema</p>
-    </div>
-
-    <div *ngIf="todasLasTareasGestor().length > 0" class="tabla-tareas-gestor-contenedor">
-      <!-- Buscador -->
-      <div class="buscador-contenedor-gestor">
-        <input type="text" class="input-buscador-gestor" placeholder="🔍 Buscar por descripción o piscina..."
-          [value]="terminoBuscadorGestor" (input)="actualizarBuscadorGestor($event)" />
-        <div *ngIf="terminoBuscadorGestor" class="info-busqueda-gestor">
-          {{ tareasFiltradas.length }} resultado(s) encontrado(s)
-        </div>
-      </div>
-
-      <table class="tabla-tareas-gestor">
-        <thead>
-          <tr>
-            <th>Piscina</th>
-            <th>Descripción</th>
-            <th>Vencimiento</th>
-            <th>Estado</th>
-            <th>Prioridad</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let t of tareasPaginadasGestor" class="fila-tarea-gestor" (click)="abrirDetalleTarea(t)">
-            <td class="celda-piscina">{{ obtenerNombrePiscinaGestor(t.piscinaId) }}</td>
-            <td class="celda-descripcion">{{ t.descripcion }}</td>
-            <td class="celda-fecha">{{ formatearFecha(t.fechaVencimiento) }}</td>
-            <td class="celda-estado">
-              <span class="badge-estado " [ngClass]="obtenerClaseEstado(t.estado)">
-                {{ t.estado | uppercase }}
-              </span>
-            </td>
-            <td class="celda-prioridad">
-              <span class="badge-prioridad" [ngClass]="obtenerClasePrioridad(t.prioridad)">
-                {{ t.prioridad | uppercase }}
-              </span>
-            </td>
-            <td class="celda-acciones" (click)="$event.stopPropagation()">
-              <button class="btn-facturar-gestor" (click)="facturarTareaGestor(t, $event)" title="Marcar como facturada"
-                *ngIf="t.estado !== 'facturado'">
-                🧾
+        @if (teselasTecnico().length) {
+          <div class="mosaic mosaic-tecnico">
+            @for (t of teselasTecnico(); track t.piscina.id; let i = $index) {
+              <button
+                type="button"
+                class="tile"
+                [class.tile-warn]="t.estado === 'warn'"
+                [class.tile-bad]="t.estado === 'bad'"
+                [class.tile-off]="t.estado === 'off'"
+                [style.--i]="i"
+                (click)="abrirPiscinaTecnico(t.piscina)"
+                [attr.aria-label]="t.piscina.nombre + ': ' + ETIQUETA_TESELA[t.estado] + '. Última limpieza ' + fechaRelativa(t.piscina.ultimaLimpieza)"
+              >
+                <span class="tile-name">{{ t.piscina.nombre }}</span>
+                <span class="tile-meta">Limpia {{ fechaRelativa(t.piscina.ultimaLimpieza) }}</span>
               </button>
-              <button class="btn-eliminar-gestor" (click)="eliminarTareaGestor(t.id, $event)" title="Eliminar">
-                🗑️
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            }
+          </div>
+          <p class="muted text-sm">Toca una piscina para registrar parámetros, limpieza o tareas.</p>
+        } @else {
+          <div class="card">
+            <app-empty-state icono="herramienta" titulo="No tienes piscinas asignadas" texto="Pide al administrador que te asigne las piscinas que mantienes." />
+          </div>
+        }
+      </section>
+    }
 
-      <!-- Paginación -->
-      <div *ngIf="tareasFiltradas.length > elementosPorPaginaGestor" class="paginacion-gestor">
-        <button (click)="paginaAnteriorGestor()" [disabled]="paginaActualGestor === 0" class="btn-paginacion-gestor">
-          ← Anterior
-        </button>
-        <span class="info-pagina-gestor">
-          Página {{ paginaActualGestor + 1 }} de {{ totalPaginasGestor }}
-        </span>
-        <button (click)="paginaSiguienteGestor()" [disabled]="paginaActualGestor === totalPaginasGestor - 1"
-          class="btn-paginacion-gestor">
-          Siguiente →
-        </button>
+    <!-- ================= CLIENTE ================= -->
+    @if (rol() === 'cliente') {
+      <section class="section" aria-labelledby="mis-piscinas-cli">
+        <h2 id="mis-piscinas-cli" class="section-title">Mis piscinas</h2>
+        @if (piscinasDelCliente().length) {
+          <div class="grid-3">
+            @for (p of piscinasDelCliente(); track p.id) {
+              <a class="card card-link client-card" [routerLink]="['/piscinas', p.id]">
+                <div class="card-body stack">
+                  <div class="client-head">
+                    <strong>{{ p.nombre }}</strong>
+                    <span class="badge" [class.badge-ok]="p.estado === 'abierta'" [class.badge-off]="p.estado !== 'abierta'">
+                      {{ p.estado === 'abierta' ? 'Abierta' : 'Cerrada' }}
+                    </span>
+                  </div>
+                  <span class="muted text-sm cluster"><app-icon name="ubicacion" [size]="16" /> {{ p.ubicacion }}</span>
+                  <div class="grid-gauges">
+                    <app-gauge [valor]="p.pHAgua" [rango]="RANGO_PH" />
+                    <app-gauge [valor]="p.nivelCloro" [rango]="RANGO_CLORO" />
+                  </div>
+                  <span class="muted text-sm">Última limpieza: {{ formatearFecha(p.ultimaLimpieza) }}</span>
+                </div>
+              </a>
+            }
+          </div>
+        } @else {
+          <div class="card">
+            <app-empty-state icono="piscina" titulo="No tienes piscinas asignadas" texto="Contacta con nosotros para vincular tu piscina a tu cuenta." />
+          </div>
+        }
+      </section>
+    }
+
+    @if (rol() === 'invitado') {
+      <div class="card">
+        <app-empty-state icono="candado" titulo="Tu cuenta está pendiente de activar" texto="El administrador debe asignarte un rol para que puedas usar GestiPool." />
       </div>
-    </div>
-    </ng-container>
+    }
+  }
+</div>
 
-    <!-- Tareas facturadas -->
-    <ng-container *ngIf="tabGestor === 'facturadas'">
-    <div *ngIf="tareasFacturadasGestor.length === 0" class="panel-vacio-gestor">
-      <p class="icono-vacio">🧾</p>
-      <h3>No hay tareas facturadas</h3>
-      <p>Las tareas marcadas como facturadas aparecerán aquí</p>
-    </div>
-
-    <div *ngIf="tareasFacturadasGestor.length > 0" class="tabla-tareas-gestor-contenedor">
-      <table class="tabla-tareas-gestor">
-        <thead>
-          <tr>
-            <th>Piscina</th>
-            <th>Descripción</th>
-            <th>Vencimiento</th>
-            <th>Estado</th>
-            <th>Prioridad</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let t of tareasFacturadasGestor" class="fila-tarea-gestor" (click)="abrirDetalleTarea(t)">
-            <td class="celda-piscina">{{ obtenerNombrePiscinaGestor(t.piscinaId) }}</td>
-            <td class="celda-descripcion">{{ t.descripcion }}</td>
-            <td class="celda-fecha">{{ formatearFecha(t.fechaVencimiento) }}</td>
-            <td class="celda-estado">
-              <span class="badge-estado" [ngClass]="obtenerClaseEstado(t.estado)">
-                {{ t.estado | uppercase }}
-              </span>
-            </td>
-            <td class="celda-prioridad">
-              <span class="badge-prioridad" [ngClass]="obtenerClasePrioridad(t.prioridad)">
-                {{ t.prioridad | uppercase }}
-              </span>
-            </td>
-            <td class="celda-acciones" (click)="$event.stopPropagation()">
-              <button class="btn-desfacturar-gestor" (click)="desfacturarTareaGestor(t, $event)"
-                title="Quitar de facturadas (volver a completada)">
-                ↩️
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    </ng-container>
-  </section>
-
-  <!-- ========== DASHBOARD CLIENTE ========== -->
-  <section class="dashboard-section" *ngIf="!cargando() && usuarioActual()?.rol === 'cliente'">
-    <div class="seccion-header" style="text-align: center; margin-bottom: 24px;">
-      <h2 style="color: #1f2937; margin: 0 0 8px 0;">Mis Piscinas</h2>
-      <p style="color: #6b7280; margin: 0;">Listado de piscinas asignadas a tu cuenta</p>
+<!-- Hoja de piscina (técnico) -->
+<app-modal
+  [abierto]="!!piscinaTecnico()"
+  [titulo]="piscinaTecnico()?.nombre || ''"
+  [subtitulo]="piscinaTecnico()?.ubicacion || ''"
+  (cerrar)="cerrarPiscinaTecnico()"
+>
+  @if (piscinaTecnico(); as p) {
+    <div class="tabs sheet-tabs" role="tablist">
+      <button type="button" role="tab" class="tab" [attr.aria-selected]="pestanaTecnico() === 'parametros'" (click)="pestanaTecnico.set('parametros')">
+        <app-icon name="quimico" [size]="18" /> Parámetros
+      </button>
+      <button type="button" role="tab" class="tab" [attr.aria-selected]="pestanaTecnico() === 'tareas'" (click)="pestanaTecnico.set('tareas')">
+        <app-icon name="tareas" [size]="18" /> Tareas <span class="count">{{ tareasDePiscina().length }}</span>
+      </button>
+      <button type="button" role="tab" class="tab" [attr.aria-selected]="pestanaTecnico() === 'limpieza'" (click)="pestanaTecnico.set('limpieza')">
+        <app-icon name="brillo" [size]="18" /> Limpieza
+      </button>
     </div>
 
-    <div *ngIf="piscinasDelCliente().length === 0" class="panel-vacio"
-      style="text-align: center; padding: 60px 20px; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
-      <p style="font-size: 48px; margin: 0 0 16px 0;">🏊</p>
-      <h3 style="color: #1f2937; margin: 0 0 8px 0;">No tienes piscinas asignadas</h3>
-      <p style="color: #6b7280; margin: 0;">Contacta con el administrador para que te asigne una piscina</p>
-    </div>
-
-    <div class="dashboard-grid" *ngIf="piscinasDelCliente().length > 0">
-      <div *ngFor="let p of piscinasDelCliente()" class="panel">
-        <div class="panel-header" style="border-color: #3b82f6">
-          <span class="panel-icon" style="background: #3b82f6">🏊</span>
-          <h3>{{ p.nombre }}</h3>
-          <span class="item-badge" [style.background]="p.estado === 'abierta' ? '#10b981' : '#6b7280'">
-            {{ p.estado | uppercase }}
-          </span>
-        </div>
-        <div class="panel-body">
-          <div class="panel-item">
-            <div class="item-detalle" style="flex-direction: column; gap: 8px;">
-              <span>📍 <strong>Ubicación:</strong> {{ p.ubicacion }}</span>
-              <span>📏 <strong>Capacidad:</strong> {{ p.capacidadLitros | number }} litros</span>
-              <span>💧 <strong>pH:</strong> {{ p.pHAgua }}</span>
-              <span>🧪 <strong>Cloro:</strong> {{ p.nivelCloro }} ppm</span>
-              <span>📅 <strong>Última limpieza:</strong> {{ formatearFecha(p.ultimaLimpieza) }}</span>
+    @switch (pestanaTecnico()) {
+      @case ('parametros') {
+        <div class="stack">
+          <div class="params">
+            <div class="field">
+              <label class="label" for="cloro-tec">Cloro libre (ppm)</label>
+              <input id="cloro-tec" class="input input-big" type="number" inputmode="decimal" step="0.1" min="0" max="10" [(ngModel)]="cloroEditado" [disabled]="actualizandoPiscina() === p.id" />
+              <app-gauge [valor]="cloroEditado" [rango]="RANGO_CLORO" etiqueta="Rango" />
+            </div>
+            <div class="field">
+              <label class="label" for="ph-tec">pH</label>
+              <input id="ph-tec" class="input input-big" type="number" inputmode="decimal" step="0.1" min="0" max="14" [(ngModel)]="phEditado" [disabled]="actualizandoPiscina() === p.id" />
+              <app-gauge [valor]="phEditado" [rango]="RANGO_PH" etiqueta="Rango" />
             </div>
           </div>
-          <a [routerLink]="['/piscinas', p.id]" class="btn-ver-detalle"
-            style="display: block; text-align: center; margin-top: 16px; padding: 10px; background: #3b82f6; color: white; border-radius: 8px; text-decoration: none; font-weight: 600;">Ver
-            Detalles →</a>
+          <p class="hint">Al guardar se añade un control con fecha y hora al libro de registro.</p>
+          <button type="button" class="btn btn-primary btn-block" (click)="guardarParametrosTecnico()" [disabled]="actualizandoPiscina() === p.id">
+            <app-icon name="guardar" [size]="18" />
+            {{ actualizandoPiscina() === p.id ? 'Guardando…' : 'Guardar parámetros' }}
+          </button>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ========== DASHBOARD TÉCNICO ========== -->
-  <section class="dashboard-section" *ngIf="!cargando() && usuarioActual()?.rol === 'tecnico'">
-    <div class="seccion-header" style="text-align: center; margin-bottom: 24px;">
-      <h2 style="color: #1f2937; margin: 0 0 8px 0;">Mis Piscinas Asignadas</h2>
-      <p style="color: #6b7280; margin: 0;">Piscinas que tienes asignadas para mantenimiento</p>
-    </div>
-
-    <div *ngIf="piscinasDelTecnico().length === 0" class="panel-vacio"
-      style="text-align: center; padding: 60px 20px; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
-      <p style="font-size: 48px; margin: 0 0 16px 0;">🔧</p>
-      <h3 style="color: #1f2937; margin: 0 0 8px 0;">No tienes piscinas asignadas</h3>
-      <p style="color: #6b7280; margin: 0;">Contacta con el administrador para que te asigne piscinas</p>
-    </div>
-
-    <div class="dashboard-grid" *ngIf="piscinasDelTecnico().length > 0">
-      <div *ngFor="let p of piscinasDelTecnico()" class="panel panel-tecnico panel-clickeable" (click)="abrirModalPiscinaTecnico(p)">
-        <div class="panel-header" style="border-color: #8b5cf6">
-          <span class="panel-icon panel-icon-clickable" style="background: #8b5cf6" 
-            (click)="$event.stopPropagation(); abrirModalTarea(p)" title="Añadir tarea a esta piscina">🔧</span>
-          <h3>{{ p.nombre }}</h3>
-          <span class="item-badge" [style.background]="p.estado === 'abierta' ? '#10b981' : '#6b7280'">
-            {{ p.estado | uppercase }}
-          </span>
+      }
+      @case ('tareas') {
+        <div class="stack">
+          @if (cargandoTareasPiscina()) {
+            <span class="skeleton skeleton-line"></span>
+            <span class="skeleton skeleton-line"></span>
+          } @else if (tareasDePiscina().length === 0) {
+            <p class="muted">No hay tareas en esta piscina.</p>
+          } @else {
+            <ul class="rows" role="list">
+              @for (t of tareasDePiscina(); track t.id) {
+                <li class="row row-static">
+                  <span class="row-main">
+                    <strong>{{ t.descripcion }}</strong>
+                    <span class="muted text-sm">Vence {{ formatearFecha(t.fechaVencimiento) }} · prioridad {{ t.prioridad }}</span>
+                  </span>
+                  @if (t.estado === 'pendiente' || t.estado === 'en progreso') {
+                    <button type="button" class="btn btn-sm" (click)="avanzarEstadoTarea(t)">
+                      {{ t.estado === 'pendiente' ? 'Empezar' : 'Completar' }}
+                    </button>
+                  } @else {
+                    <span [class]="'badge ' + CLASE_ESTADO_TAREA[t.estado]">{{ ETIQUETA_ESTADO_TAREA[t.estado] }}</span>
+                  }
+                </li>
+              }
+            </ul>
+          }
+          <button type="button" class="btn btn-block" (click)="abrirModalTarea(p)">
+            <app-icon name="mas" [size]="18" /> Nueva tarea
+          </button>
         </div>
-        <div class="panel-body" style="padding: 16px;">
-          <div class="item-detalle" style="display: flex; align-items: center; gap: 8px; color: #6b7280;">
-            <span>📅 <strong>Última limpieza:</strong> {{ formatearFecha(p.ultimaLimpieza) }}</span>
+      }
+      @case ('limpieza') {
+        <div class="stack">
+          <div class="clean-box">
+            <span class="label">Última limpieza</span>
+            <strong class="clean-date">{{ formatearFecha(p.ultimaLimpieza, 'Sin registrar') }}</strong>
+            <span class="muted text-sm">{{ fechaRelativa(p.ultimaLimpieza) }}</span>
           </div>
+          <button type="button" class="btn btn-primary btn-block" (click)="registrarLimpiezaHoy()" [disabled]="actualizandoPiscina() === p.id">
+            <app-icon name="check" [size]="18" />
+            {{ actualizandoPiscina() === p.id ? 'Guardando…' : 'Registrar limpieza de hoy' }}
+          </button>
         </div>
-      </div>
-    </div>
-
-  </section>
-
-</div>
-
-<!-- Modal Piscina Técnico (con pestañas) -->
-<div class="modal-overlay" *ngIf="mostrarModalPiscinaTecnico" (click)="cerrarModalPiscinaTecnico()">
-  <div class="modal-contenido modal-piscina-tecnico" (click)="$event.stopPropagation()">
-    <div class="modal-header modal-header-tecnico">
-      <h2>🏊 {{ piscinaSeleccionadaTecnico?.nombre }}</h2>
-      <span class="badge-estado-modal" [style.background]="piscinaSeleccionadaTecnico?.estado === 'abierta' ? '#10b981' : '#6b7280'">
-        {{ piscinaSeleccionadaTecnico?.estado | uppercase }}
-      </span>
-      <button type="button" class="btn-cerrar-modal" (click)="cerrarModalPiscinaTecnico()">
-        ✕
-      </button>
-    </div>
-
-    <!-- Pestañas -->
-    <div class="pestanas-tecnico">
-      <button 
-        class="pestana-btn" 
-        [class.activa]="pestanaActivaTecnico === 'parametros'"
-        (click)="cambiarPestanaTecnico('parametros')">
-        🧪 Parámetros
-      </button>
-      <button 
-        class="pestana-btn" 
-        [class.activa]="pestanaActivaTecnico === 'tareas'"
-        (click)="cambiarPestanaTecnico('tareas')">
-        ✅ Tareas ({{ tareasDePiscina().length }})
-      </button>
-      <button 
-        class="pestana-btn" 
-        [class.activa]="pestanaActivaTecnico === 'limpieza'"
-        (click)="cambiarPestanaTecnico('limpieza')">
-        🧹 Limpieza
-      </button>
-    </div>
-
-    <!-- Contenido Pestaña: Parámetros -->
-    <div class="pestana-contenido" *ngIf="pestanaActivaTecnico === 'parametros' && piscinaSeleccionadaTecnico">
-      <div class="form-grupo-tecnico">
-        <label>🧪 Nivel de Cloro (ppm)</label>
-        <input type="number" [(ngModel)]="piscinaSeleccionadaTecnico.nivelCloro" step="0.1" min="0" max="10"
-          [disabled]="actualizandoPiscina() === piscinaSeleccionadaTecnico.id">
-      </div>
-      <div class="form-grupo-tecnico">
-        <label>💧 Nivel de pH</label>
-        <input type="number" [(ngModel)]="piscinaSeleccionadaTecnico.pHAgua" step="0.1" min="0" max="14"
-          [disabled]="actualizandoPiscina() === piscinaSeleccionadaTecnico.id">
-      </div>
-      <button class="btn-guardar-tecnico" (click)="guardarParametrosTecnico()" 
-        [disabled]="actualizandoPiscina() === piscinaSeleccionadaTecnico.id">
-        {{ actualizandoPiscina() === piscinaSeleccionadaTecnico.id ? 'Guardando...' : '💾 Guardar Parámetros' }}
-      </button>
-    </div>
-
-    <!-- Contenido Pestaña: Tareas -->
-    <div class="pestana-contenido" *ngIf="pestanaActivaTecnico === 'tareas'">
-      <div *ngIf="cargandoTareasPiscina()" class="cargando-tareas-modal">
-        <p>Cargando tareas...</p>
-      </div>
-      <div *ngIf="!cargandoTareasPiscina() && tareasDePiscina().length === 0" class="sin-tareas-modal">
-        <p>📋 No hay tareas asignadas a esta piscina</p>
-      </div>
-      <div *ngIf="!cargandoTareasPiscina() && tareasDePiscina().length > 0" class="lista-tareas-modal">
-        <div *ngFor="let t of tareasDePiscina()" class="tarea-item-modal" (click)="cambiarEstadoTareaTecnico(t, $event)">
-          <div class="tarea-info">
-            <span class="tarea-descripcion">{{ t.descripcion }}</span>
-            <span class="tarea-fecha">📅 {{ formatearFecha(t.fechaVencimiento) }}</span>
-          </div>
-          <div class="tarea-badges">
-            <span class="badge-estado-mini badge-clickeable" [ngClass]="obtenerClaseEstado(t.estado)" title="Click para cambiar estado">{{ t.estado | uppercase }}</span>
-            <span class="badge-prioridad-mini" [ngClass]="obtenerClasePrioridad(t.prioridad)">{{ t.prioridad | uppercase }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Contenido Pestaña: Limpieza -->
-    <div class="pestana-contenido" *ngIf="pestanaActivaTecnico === 'limpieza' && piscinaSeleccionadaTecnico">
-      <div class="info-limpieza">
-        <p class="ultima-limpieza-label">📅 Última limpieza registrada:</p>
-        <p class="ultima-limpieza-fecha">{{ formatearFecha(piscinaSeleccionadaTecnico.ultimaLimpieza) }}</p>
-      </div>
-      <button class="btn-registrar-limpieza" (click)="registrarLimpiezaHoyModal()"
-        [disabled]="actualizandoPiscina() === piscinaSeleccionadaTecnico.id">
-        {{ actualizandoPiscina() === piscinaSeleccionadaTecnico.id ? 'Guardando...' : '🧹 Registrar Limpieza Hoy' }}
-      </button>
-    </div>
+      }
+    }
+  }
+  <div modal-footer>
+    @if (piscinaTecnico(); as p) {
+      <a class="btn" [routerLink]="['/piscinas', p.id]">Abrir ficha completa</a>
+    }
   </div>
-</div>
+</app-modal>
 
-<!-- Modal Nueva Tarea (Técnico) -->
-<div class="modal-overlay" *ngIf="mostrarModalTarea" (click)="cerrarModalTarea()">
-  <div class="modal-contenido" (click)="$event.stopPropagation()">
-    <div class="modal-header">
-      <h2>Nueva Tarea</h2>
-      <button type="button" class="btn-cerrar-modal" (click)="cerrarModalTarea()" [disabled]="guardandoTarea">
-        ✕
-      </button>
+<!-- Nueva tarea -->
+<app-modal [abierto]="mostrarModalTarea()" titulo="Nueva tarea" [subtitulo]="nombrePiscina(nuevaTarea.piscinaId)" (cerrar)="cerrarModalTarea()">
+  <form class="form" id="form-tarea" (ngSubmit)="guardarNuevaTarea()">
+    @if (errorModalTarea()) {
+      <div class="notice notice-bad" role="alert"><app-icon name="aviso" [size]="18" /> {{ errorModalTarea() }}</div>
+    }
+    <div class="field">
+      <label class="label" for="nt-desc">Qué hay que hacer <span class="req">*</span></label>
+      <textarea id="nt-desc" name="descripcion" class="textarea" rows="3" [(ngModel)]="nuevaTarea.descripcion" [disabled]="guardandoTarea()" placeholder="Ej.: cambiar junta de la bomba"></textarea>
     </div>
-
-    <div *ngIf="errorModalTarea" class="mensaje-error-modal">
-      {{ errorModalTarea }}
-    </div>
-
-    <div class="formulario-modal">
-      <!-- Piscina (solo lectura) -->
-      <div class="grupo-formulario">
-        <label class="etiqueta">Piscina</label>
-        <input type="text" class="campo-entrada" [value]="obtenerNombrePiscina(nuevaTarea.piscinaId)" disabled>
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="nt-prio">Prioridad</label>
+        <select id="nt-prio" name="prioridad" class="select" [(ngModel)]="nuevaTarea.prioridad" [disabled]="guardandoTarea()">
+          @for (p of prioridades; track p.valor) {
+            <option [value]="p.valor">{{ p.etiqueta }}</option>
+          }
+        </select>
       </div>
-
-      <!-- Descripción -->
-      <div class="grupo-formulario">
-        <label for="descripcion" class="etiqueta">
-          Descripción <span class="requerido">*</span>
-        </label>
-        <textarea id="descripcion" [(ngModel)]="nuevaTarea.descripcion" class="campo-entrada"
-          [class.error]="enviadoTarea && !nuevaTarea.descripcion.trim()" rows="3" placeholder="Describe la tarea..."
-          [disabled]="guardandoTarea"></textarea>
-      </div>
-
-      <!-- Fila: Estado y Prioridad -->
-      <div class="fila-dos-columnas">
-        <div class="grupo-formulario">
-          <label for="estado" class="etiqueta">Estado</label>
-          <select id="estado" [(ngModel)]="nuevaTarea.estado" class="campo-seleccion" [disabled]="guardandoTarea">
-            <option *ngFor="let est of estados" [value]="est.valor">
-              {{ est.etiqueta }}
-            </option>
-          </select>
-        </div>
-
-        <div class="grupo-formulario">
-          <label for="prioridad" class="etiqueta">Prioridad</label>
-          <select id="prioridad" [(ngModel)]="nuevaTarea.prioridad" class="campo-seleccion" [disabled]="guardandoTarea">
-            <option *ngFor="let pri of prioridades" [value]="pri.valor">
-              {{ pri.etiqueta }}
-            </option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Fecha de Vencimiento -->
-      <div class="grupo-formulario">
-        <label for="fechaVencimiento" class="etiqueta">
-          Fecha de Vencimiento <span class="requerido">*</span>
-        </label>
-        <input type="date" id="fechaVencimiento" [(ngModel)]="nuevaTarea.fechaVencimiento" class="campo-entrada"
-          [class.error]="enviadoTarea && !nuevaTarea.fechaVencimiento" [disabled]="guardandoTarea" />
-      </div>
-
-      <!-- Responsable -->
-      <div class="grupo-formulario">
-        <label for="responsable" class="etiqueta">
-          Responsable <span class="opcional">(Opcional)</span>
-        </label>
-        <input type="text" id="responsable" [(ngModel)]="nuevaTarea.responsable" class="campo-entrada"
-          placeholder="Nombre del responsable" [disabled]="guardandoTarea" />
-      </div>
-
-      <!-- Botones -->
-      <div class="grupo-botones-modal">
-        <button type="button" class="btn btn-secundario" (click)="cerrarModalTarea()" [disabled]="guardandoTarea">
-          Cancelar
-        </button>
-        <button type="button" class="btn btn-primario" (click)="guardarNuevaTarea()" [disabled]="guardandoTarea">
-          {{ guardandoTarea ? 'Guardando...' : 'Crear Tarea' }}
-        </button>
+      <div class="field">
+        <label class="label" for="nt-fecha">Vence <span class="req">*</span></label>
+        <input id="nt-fecha" name="fechaVencimiento" type="date" class="input" [(ngModel)]="nuevaTarea.fechaVencimiento" [disabled]="guardandoTarea()" />
       </div>
     </div>
+    <div class="field">
+      <label class="label" for="nt-resp">Responsable</label>
+      <input id="nt-resp" name="responsable" class="input" [(ngModel)]="nuevaTarea.responsable" [disabled]="guardandoTarea()" />
+    </div>
+  </form>
+  <div modal-footer>
+    <button type="button" class="btn" (click)="cerrarModalTarea()" [disabled]="guardandoTarea()">Cancelar</button>
+    <button type="submit" form="form-tarea" class="btn btn-primary" [disabled]="guardandoTarea()">
+      {{ guardandoTarea() ? 'Guardando…' : 'Crear tarea' }}
+    </button>
   </div>
-</div>
+</app-modal>
 
-<!-- Modal Resolución -->
-<div class="modal-overlay" *ngIf="mostrarModalResolucion" (click)="cerrarModalResolucion()">
-  <div class="modal-contenido modal-resolucion" (click)="$event.stopPropagation()">
-    <div class="modal-header modal-header-completar">
-      <h2>✅ Completar Tarea</h2>
-      <button type="button" class="btn-cerrar-modal" (click)="cerrarModalResolucion()" [disabled]="guardandoResolucion">
-        ✕
-      </button>
-    </div>
-
-    <div class="formulario-modal">
-      <div class="info-tarea-completar" *ngIf="tareaACompletar">
-        <p><strong>Tarea:</strong> {{ tareaACompletar.descripcion }}</p>
-      </div>
-
-      <div class="grupo-formulario">
-        <label for="resolucion" class="etiqueta">
-          Resolución <span class="opcional">(Opcional)</span>
-        </label>
-        <textarea id="resolucion" [(ngModel)]="resolucionTexto" class="campo-entrada" rows="4"
-          placeholder="Describe cómo se resolvió la tarea..." [disabled]="guardandoResolucion"></textarea>
-      </div>
-
-      <div class="grupo-botones-modal">
-        <button type="button" class="btn btn-secundario" (click)="cerrarModalResolucion()"
-          [disabled]="guardandoResolucion">
-          Cancelar
-        </button>
-        <button type="button" class="btn btn-primario btn-completar" (click)="guardarResolucion()"
-          [disabled]="guardandoResolucion">
-          {{ guardandoResolucion ? 'Guardando...' : 'Completar Tarea' }}
-        </button>
-      </div>
-    </div>
+<!-- Completar tarea -->
+<app-modal [abierto]="!!tareaACompletar()" titulo="Completar tarea" [subtitulo]="tareaACompletar()?.descripcion || ''" (cerrar)="cerrarModalResolucion()">
+  <div class="field">
+    <label class="label" for="resolucion">Qué se ha hecho <span class="muted">(opcional)</span></label>
+    <textarea id="resolucion" class="textarea" rows="4" [(ngModel)]="resolucionTexto" [disabled]="guardandoResolucion()" placeholder="Describe cómo se resolvió"></textarea>
   </div>
-</div>
-
-<!-- Modal Detalle Tarea -->
-<div class="modal-overlay" *ngIf="mostrarModalDetalleTarea && tareaSeleccionada" (click)="cerrarDetalleTarea()">
-  <div class="modal-contenido modal-detalle-tarea" (click)="$event.stopPropagation()">
-    <div class="modal-header modal-header-tarea">
-      <h2>📋 Detalle de Tarea</h2>
-      <button type="button" class="btn-cerrar-modal" (click)="cerrarDetalleTarea()">
-        ✕
-      </button>
-    </div>
-
-    <div class="detalle-tarea-contenido">
-      <div class="detalle-tarea-estado">
-        <span class="badge-estado-grande" [ngClass]="{
-          'badge-pendiente': tareaSeleccionada.estado === 'pendiente',
-          'badge-progreso': tareaSeleccionada.estado === 'en progreso',
-          'badge-completada': tareaSeleccionada.estado === 'completada'
-        }">{{ tareaSeleccionada.estado | uppercase }}</span>
-        <span class="badge-prioridad-grande" [ngClass]="'prioridad-' + tareaSeleccionada.prioridad">
-          {{ tareaSeleccionada.prioridad | uppercase }}
-        </span>
-      </div>
-
-      <div class="detalle-tarea-info">
-        <div class="info-grupo">
-          <label>🏊 Piscina</label>
-          <p>{{ obtenerNombrePiscinaGestor(tareaSeleccionada.piscinaId) }}</p>
-        </div>
-
-        <div class="info-grupo">
-          <label>Descripción</label>
-          <p class="descripcion-tarea">{{ tareaSeleccionada.descripcion }}</p>
-        </div>
-
-        <div class="info-fila">
-          <div class="info-grupo">
-            <label>📅 Fecha de Vencimiento</label>
-            <p>{{ formatearFecha(tareaSeleccionada.fechaVencimiento) }}</p>
-          </div>
-          <div class="info-grupo">
-            <label>📆 Fecha de Creación</label>
-            <p>{{ formatearFecha(tareaSeleccionada.fechaCreacion) }}</p>
-          </div>
-        </div>
-
-        <div class="info-grupo" *ngIf="tareaSeleccionada.responsable">
-          <label>👤 Responsable</label>
-          <p>{{ tareaSeleccionada.responsable }}</p>
-        </div>
-
-        <div class="info-grupo" *ngIf="tareaSeleccionada.resolucion">
-          <label>✅ Resolución</label>
-          <p class="resolucion-tarea">{{ tareaSeleccionada.resolucion }}</p>
-        </div>
-      </div>
-
-      <div class="detalle-tarea-acciones">
-        <button class="btn btn-secundario" (click)="cerrarDetalleTarea()">
-          Cerrar
-        </button>
-        <button class="btn btn-primario" *ngIf="tareaSeleccionada.estado !== 'completada'"
-          (click)="cambiarEstadoDesdeModal()">
-          {{ tareaSeleccionada.estado === 'pendiente' ? 'Iniciar Tarea' : 'Completar Tarea' }}
-        </button>
-      </div>
-    </div>
+  <div modal-footer>
+    <button type="button" class="btn" (click)="cerrarModalResolucion()" [disabled]="guardandoResolucion()">Cancelar</button>
+    <button type="button" class="btn btn-primary" (click)="guardarResolucion()" [disabled]="guardandoResolucion()">
+      {{ guardandoResolucion() ? 'Guardando…' : 'Marcar como completada' }}
+    </button>
   </div>
-</div>
+</app-modal>
+
+<!-- Detalle de tarea -->
+<app-modal [abierto]="!!tareaSeleccionada()" titulo="Tarea" (cerrar)="tareaSeleccionada.set(null)">
+  @if (tareaSeleccionada(); as t) {
+    <div class="stack">
+      <div class="cluster">
+        <span [class]="'badge ' + CLASE_ESTADO_TAREA[t.estado]">{{ ETIQUETA_ESTADO_TAREA[t.estado] }}</span>
+        <span [class]="'badge ' + CLASE_PRIORIDAD[t.prioridad]">Prioridad {{ t.prioridad }}</span>
+      </div>
+      <p class="task-desc">{{ t.descripcion }}</p>
+      <dl class="kv">
+        <div><dt>Piscina</dt><dd>{{ nombrePiscina(t.piscinaId) }}</dd></div>
+        <div><dt>Vence</dt><dd>{{ formatearFecha(t.fechaVencimiento) }}</dd></div>
+        <div><dt>Creada</dt><dd>{{ formatearFecha(t.fechaCreacion) }}</dd></div>
+        @if (t.responsable) {
+          <div><dt>Responsable</dt><dd>{{ t.responsable }}</dd></div>
+        }
+      </dl>
+      @if (t.resolucion) {
+        <div class="notice notice-ok"><app-icon name="ok" [size]="18" /><span><strong>Resolución:</strong> {{ t.resolucion }}</span></div>
+      }
+    </div>
+  }
+  <div modal-footer>
+    @if (tareaSeleccionada(); as t) {
+      @if (rol() === 'gestor' || rol() === 'administrador') {
+        <button type="button" class="btn" (click)="verTareaGestor(t.id)">Editar</button>
+      }
+      @if (t.estado === 'pendiente' || t.estado === 'en progreso') {
+        <button type="button" class="btn btn-primary" (click)="avanzarEstadoTarea(t)">
+          {{ t.estado === 'pendiente' ? 'Empezar tarea' : 'Completar tarea' }}
+        </button>
+      }
+    }
+  </div>
+</app-modal>

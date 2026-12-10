@@ -1,124 +1,97 @@
-<div class="pagina-publica">
-  <!-- Header público -->
-  <div class="header-publico">
-    <div class="header-contenido">
-      <span class="logo-icon">🏊</span>
-      <span class="logo-text">GestiPool</span>
-    </div>
-    <a routerLink="/login" class="btn-login">Iniciar Sesión</a>
-  </div>
+<div class="pp">
+  <header class="pp-bar">
+    <span class="pp-brand">
+      <span class="pp-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      GestiPool
+    </span>
+    <a routerLink="/login" class="btn btn-sm pp-login">Iniciar sesión</a>
+  </header>
 
-  <div class="contenedor-publico">
-    <!-- Error -->
-    <div *ngIf="error()" class="alerta-error">
-      <span>⚠️</span> {{ error() }}
-    </div>
-
-    <!-- Cargando -->
-    <div *ngIf="cargando()" class="cargando">
-      <div class="spinner"></div>
-      <p>Cargando detalles de la piscina...</p>
-    </div>
-
-    <!-- Contenido de la piscina -->
-    <div *ngIf="!cargando() && piscina()" class="piscina-contenido">
-      <!-- Encabezado -->
-      <div class="piscina-hero">
-        <div class="piscina-titulo">
-          <h1>{{ piscina()!.nombre }}</h1>
-          <p class="ubicacion">📍 {{ piscina()!.ubicacion }}</p>
-        </div>
-        <div class="badges">
-          <span class="badge" [style.backgroundColor]="obtenerColorEstado(piscina()!.estado)">
-            {{ piscina()!.estado | uppercase }}
-          </span>
+  <main class="pp-main">
+    @if (cargando()) {
+      <div class="stack" aria-busy="true">
+        <div class="skeleton skeleton-line" style="width: 60%; height: 32px"></div>
+        <div class="skeleton skeleton-block" style="height: 180px"></div>
+      </div>
+    } @else if (error() || !piscina()) {
+      <div class="card">
+        <div class="empty">
+          <div class="empty-icon"><app-icon name="alerta" [size]="28" /></div>
+          <h3>Información no disponible</h3>
+          <p>{{ error() }}</p>
         </div>
       </div>
+    } @else {
+      @let p = piscina()!;
 
-      <!-- Estado de mantenimiento -->
-      <div class="estado-banner" [class.necesita]="necesitaMantenimiento(piscina()!)">
-        <span class="estado-icono">{{ necesitaMantenimiento(piscina()!) ? '⚠️' : '✅' }}</span>
-        <span>{{ necesitaMantenimiento(piscina()!) ? 'Necesita Mantenimiento' : 'Estado Óptimo' }}</span>
+      <div class="pp-head">
+        <h1>{{ p.nombre }}</h1>
+        <p class="pp-loc"><app-icon name="ubicacion" [size]="16" /> {{ p.ubicacion }}</p>
       </div>
 
-      <!-- Grid de información -->
-      <div class="info-grid">
-        <!-- Información General -->
-        <div class="info-card">
-          <h3>📋 Información General</h3>
-          <div class="info-fila">
-            <span class="etiqueta">Capacidad:</span>
-            <span class="valor">{{ formatearNumero(piscina()!.capacidadLitros) }} L</span>
+      @if (p.estado === 'cerrada') {
+        <div class="pp-status is-off" role="status">
+          <span class="pp-status-tile" aria-hidden="true"></span>
+          <div>
+            <strong>Piscina cerrada</strong>
+            <span>Fuera de temporada o cerrada temporalmente.</span>
           </div>
-          <div class="info-fila">
-            <span class="etiqueta">Profundidad Máxima:</span>
-            <span class="valor">{{ formatearNumero(piscina()!.profundidadMaxima) }} m</span>
-          </div>
-          <div class="info-fila">
-            <span class="etiqueta">Estado:</span>
-            <span class="valor estado-texto" [style.color]="obtenerColorEstado(piscina()!.estado)">
-              {{ piscina()!.estado }}
+        </div>
+      } @else if (aguaCorrecta() && lecturasQueFaltan().length) {
+        <div class="pp-status is-off" role="status">
+          <span class="pp-status-tile" aria-hidden="true"></span>
+          <div>
+            <strong>Sin medición reciente</strong>
+            <span>
+              {{ lecturasQueFaltan().length === 2
+                ? 'Aún no hay lecturas de pH y cloro registradas. Consulta al personal si tienes dudas.'
+                : 'Falta la lectura de ' + lecturasQueFaltan()[0] + '. Consulta al personal si tienes dudas.' }}
             </span>
           </div>
         </div>
-
-
-
-        <!-- Parámetros Químicos -->
-        <div class="info-card">
-          <h3>🧪 Parámetros Químicos</h3>
-          <div class="info-fila" [class.alerta]="piscina()!.nivelCloro < 0.5 || piscina()!.nivelCloro > 3.0">
-            <span class="etiqueta">Nivel de Cloro:</span>
-            <span class="valor">{{ piscina()!.nivelCloro }} ppm</span>
-          </div>
-          <div class="info-fila" [class.alerta]="piscina()!.pHAgua < 7.2 || piscina()!.pHAgua > 7.8">
-            <span class="etiqueta">pH del Agua:</span>
-            <span class="valor">{{ piscina()!.pHAgua }}</span>
+      } @else {
+        <div class="pp-status" [class.is-bad]="!aguaCorrecta()" role="status">
+          <span class="pp-status-tile" aria-hidden="true"></span>
+          <div>
+            <strong>{{ aguaCorrecta() ? 'Agua en buen estado' : 'Agua en revisión' }}</strong>
+            <span>
+              {{ aguaCorrecta()
+                ? 'Los valores de pH y cloro están dentro de lo recomendado.'
+                : 'Algún parámetro está fuera de lo recomendado. Consulta al personal antes del baño.' }}
+            </span>
           </div>
         </div>
+      }
 
-        <!-- Mantenimiento -->
-        <div class="info-card">
-          <h3>🔧 Mantenimiento</h3>
-          
-          <div class="info-fila">
-            <span class="etiqueta">Última Limpieza:</span>
-            <span class="valor">{{ formatearFecha(piscina()!.ultimaLimpieza) }}</span>
-          </div>
-          <div class="info-fila">
-            <span class="etiqueta">Horas de Filtración:</span>
-            <span class="valor">{{ piscina()!.horasFiltracion }} h</span>
-          </div>
+      <section class="card" aria-labelledby="pp-agua">
+        <div class="card-header"><h2 id="pp-agua">Calidad del agua</h2></div>
+        <div class="card-body pp-gauges">
+          <app-gauge [valor]="p.pHAgua" [rango]="RANGO_PH" etiqueta="pH" />
+          <app-gauge [valor]="p.nivelCloro" [rango]="RANGO_CLORO" etiqueta="Cloro libre" />
         </div>
+      </section>
 
-        <!-- Temporada -->
-        <div class="info-card">
-          <h3>📅 Temporada</h3>
-          <div class="info-fila">
-            <span class="etiqueta">Fecha de Apertura:</span>
-            <span class="valor">{{ piscina()!.fechaApertura ? formatearFecha(piscina()!.fechaApertura!) : 'No definida' }}</span>
-          </div>
-          <div class="info-fila">
-            <span class="etiqueta">Fecha de Cierre:</span>
-            <span class="valor">{{ piscina()!.fechaCierre ? formatearFecha(piscina()!.fechaCierre!) : 'No definida' }}</span>
-          </div>
-          <div class="info-fila">
-            <span class="etiqueta">Estado:</span>
-            <span class="valor estado-badge" [ngClass]="'estado-' + piscina()!.estado">{{ piscina()!.estado | titlecase }}</span>
-          </div>
+      <section class="card" aria-labelledby="pp-mant">
+        <div class="card-header"><h2 id="pp-mant">Mantenimiento</h2></div>
+        <div class="card-body">
+          <dl class="kv">
+            <div>
+              <dt>Última limpieza</dt>
+              <dd>{{ fechaRelativa(p.ultimaLimpieza) }}</dd>
+            </div>
+            @if (p.fechaApertura) {
+              <div><dt>Apertura</dt><dd>{{ formatearFecha(p.fechaApertura) }}</dd></div>
+            }
+            @if (p.fechaCierre) {
+              <div><dt>Cierre</dt><dd>{{ formatearFecha(p.fechaCierre) }}</dd></div>
+            }
+          </dl>
         </div>
-      </div>
+      </section>
 
-      <!-- Observaciones -->
-      <div class="info-card observaciones-card" *ngIf="piscina()!.observaciones">
-        <h3>📝 Observaciones</h3>
-        <p class="observaciones-texto">{{ piscina()!.observaciones }}</p>
-      </div>
-
-      <!-- Footer público -->
-      <div class="footer-publico">
-        <p>Para más información, <a routerLink="/login">inicia sesión</a> o contacta con el administrador.</p>
-      </div>
-    </div>
-  </div>
+      <p class="pp-foot">
+        Mantenimiento a cargo de EJL Piscinas · <a href="mailto:ejlpiscinas@gmail.com">Contactar</a>
+      </p>
+    }
+  </main>
 </div>

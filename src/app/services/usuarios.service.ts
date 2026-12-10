@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import {
   Firestore,
   collection,
-  addDoc,
+  setDoc,
   getDocs,
   getDoc,
   updateDoc,
@@ -23,71 +23,56 @@ export class UsuariosService {
   private firestore = inject(Firestore);
   private usuariosCollection = collection(this.firestore, 'usuarios');
 
+  // Cada ficha se guarda en usuarios/{email en minúsculas}: así las reglas de Firestore
+  // saben el rol de quien ha iniciado sesión y las asignaciones (técnicos, cliente)
+  // guardan emails que las reglas pueden comparar. El «uid» de la app es ese email.
+  private normalizar(email: string): string {
+    return (email || '').toLowerCase().trim();
+  }
+
+  /** Técnicos (cualquier usuario puede leerlos: las reglas solo dejan ver fichas de técnicos). */
+  obtenerTecnicos(): Observable<Usuario[]> {
+    return from(getDocs(query(this.usuariosCollection, where('rol', '==', 'tecnico')))).pipe(
+      map(s => s.docs.map(d => ({ ...d.data(), uid: d.id } as Usuario))),
+    );
+  }
+
   obtenerUsuarios(): Observable<Usuario[]> {
     return from(getDocs(this.usuariosCollection)).pipe(
       map(snapshot => {
         return snapshot.docs.map(doc => ({
-          uid: doc.id,
-          ...doc.data()
+          ...doc.data(),
+          uid: doc.id
         } as Usuario));
       })
     );
   }
 
   obtenerUsuarioPorId(uid: string): Observable<Usuario | null> {
-    const docRef = doc(this.firestore, 'usuarios', uid);
-    return from(getDoc(docRef)).pipe(
-      map(docSnap => {
-        if (docSnap.exists()) {
-          return {
-            uid: docSnap.id,
-            ...docSnap.data()
-          } as Usuario;
-        }
-        return null;
-      })
+    return from(getDoc(doc(this.firestore, 'usuarios', uid))).pipe(
+      map(d => (d.exists() ? ({ ...d.data(), uid: d.id } as Usuario) : null)),
     );
   }
 
   obtenerUsuarioPorEmail(email: string): Observable<Usuario | null> {
-    const emailNormalizado = email.toLowerCase().trim();
-    const q = query(this.usuariosCollection, where('email', '==', emailNormalizado));
-    return from(getDocs(q)).pipe(
-      map(snapshot => {
-        if (snapshot.docs.length > 0) {
-          const doc = snapshot.docs[0];
-          return {
-            uid: doc.id,
-            ...doc.data()
-          } as Usuario;
-        }
-        return null;
-      })
-    );
+    return this.obtenerUsuarioPorId(this.normalizar(email));
   }
 
+  /** Crea la ficha en usuarios/{email}. Si ya existe, no la toca y devuelve su id. */
   async crearUsuario(usuario: Partial<Usuario>): Promise<string> {
-    // Normalizar email
-    const emailNormalizado = (usuario.email || '').toLowerCase().trim();
-    
-    // Verificar si ya existe un usuario con este email
-    const existente = await this.obtenerUsuarioPorEmail(emailNormalizado).toPromise();
-    if (existente) {
-      return existente.uid;
-    }
-    
-    const usuarioData = new UsuarioData({ ...usuario, email: emailNormalizado });
-    const usuarioObj = {
-      email: usuarioData.email,
+    const email = this.normalizar(usuario.email || '');
+    const ref = doc(this.firestore, 'usuarios', email);
+    if ((await getDoc(ref)).exists()) return email;
+
+    const usuarioData = new UsuarioData({ ...usuario, email });
+    await setDoc(ref, {
+      email,
       nombre: usuarioData.nombre,
       rol: usuarioData.rol,
       estado: usuarioData.estado,
-      fechaCreacion: usuarioData.fechaCreacion
-    };
-
-    return addDoc(this.usuariosCollection, usuarioObj).then(
-      docRef => docRef.id
-    );
+      fechaCreacion: usuarioData.fechaCreacion,
+    });
+    return email;
   }
 
   actualizarUsuario(uid: string, cambios: Partial<Usuario>): Promise<void> {

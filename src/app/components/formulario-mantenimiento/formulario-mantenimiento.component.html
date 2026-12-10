@@ -1,0 +1,139 @@
+<div class="page">
+  <app-page-header
+    [titulo]="esNueva() ? 'Nueva plantilla' : (plantilla()?.nombre || 'Plantilla')"
+    subtitulo="Textos de los presupuestos de mantenimiento"
+    volver="/presupuestos"
+    [volverQuery]="{ tab: 'mantenimiento', vista: 'plantillas' }"
+    volverTexto="Plantillas">
+    @if (!esNueva() && plantilla()?.id) {
+      <button type="button" class="btn" (click)="usar()">
+        <app-icon name="presupuesto" [size]="18" /> Crear presupuesto con ella
+      </button>
+    }
+  </app-page-header>
+
+  @if (cargando()) {
+    <div class="skeleton skeleton-block" style="height: 420px"></div>
+  } @else if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
+    </div>
+  } @else if (plantilla(); as p) {
+    <div class="segmented fm-switch" role="group" aria-label="Modo">
+      <button type="button" [attr.aria-pressed]="vistaMovil() === 'editar'" (click)="vistaMovil.set('editar')">Editar</button>
+      <button type="button" [attr.aria-pressed]="vistaMovil() === 'previa'" (click)="vistaMovil.set('previa')">Vista previa</button>
+    </div>
+
+    <form class="fm-layout" (ngSubmit)="guardar()" novalidate>
+      <div class="fm-editor" [class.is-oculto]="vistaMovil() === 'previa'">
+        <section class="card" aria-labelledby="fm-gen">
+          <div class="card-header"><h2 id="fm-gen">Plantilla</h2></div>
+          <div class="card-body stack">
+            <div class="field">
+              <label class="label" for="pm-nombre">Nombre</label>
+              <input id="pm-nombre" class="input" name="nombre" [(ngModel)]="p.nombre" maxlength="120"
+                placeholder="Ej.: Comunidades, verano intensivo…" autocomplete="off"
+                [attr.aria-invalid]="intentoGuardar() && !p.nombre.trim()" />
+              @if (intentoGuardar() && !p.nombre.trim()) {
+                <p class="field-error">Ponle un nombre para reconocerla.</p>
+              }
+            </div>
+            <label class="check">
+              <input type="checkbox" name="predeterminada" [(ngModel)]="p.predeterminada" />
+              <span>Usar por defecto en los presupuestos nuevos</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="card fm-vars" aria-labelledby="fm-vars">
+          <div class="card-body stack-sm">
+            <h2 id="fm-vars" class="fm-vars-title">Variables</h2>
+            <p class="hint">Pon el cursor en un texto y pulsa una variable. Al hacer el presupuesto se sustituye por el dato del cliente.</p>
+            <div class="cluster">
+              @for (v of VARIABLES; track v.clave) {
+                <button type="button" class="chip fm-var" (mousedown)="$event.preventDefault()" (click)="insertarVariable(v.clave)"
+                  [attr.title]="v.descripcion">
+                  {{ v.descripcion }}
+                </button>
+              }
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="fm-textos">
+          <div class="card-header"><h2 id="fm-textos">Textos</h2></div>
+          <div class="card-body stack">
+            <div class="field">
+              <label class="label" [for]="'pm-' + BLOQUES[0].campo">{{ BLOQUES[0].etiqueta }}</label>
+              <textarea class="textarea" [id]="'pm-' + BLOQUES[0].campo" [name]="BLOQUES[0].campo" [rows]="BLOQUES[0].filas"
+                [(ngModel)]="p.introduccion" (focus)="enfocar($event, asignadorTexto('introduccion'))"></textarea>
+              <p class="hint">{{ BLOQUES[0].ayuda }}</p>
+            </div>
+
+            <fieldset class="fm-servicios">
+              <legend class="label">Servicios incluidos</legend>
+              <ol>
+                @for (s of p.servicios; track $index; let i = $index; let ultimo = $last; let primero = $first) {
+                  <li>
+                    <label class="sr-only" [for]="'pm-serv-' + i">Servicio {{ i + 1 }}</label>
+                    <input class="input" [id]="'pm-serv-' + i" [name]="'pm-serv-' + i" [(ngModel)]="p.servicios[i]"
+                      (focus)="enfocar($event, asignadorServicio(i))" placeholder="Qué incluye la cuota" autocomplete="off" />
+                    <div class="fm-serv-acc">
+                      <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="moverServicio(i, -1)" [disabled]="primero"
+                        [attr.aria-label]="'Subir servicio ' + (i + 1)">
+                        <app-icon name="chevron-abajo" [size]="16" class="fm-arriba" />
+                      </button>
+                      <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="moverServicio(i, 1)" [disabled]="ultimo"
+                        [attr.aria-label]="'Bajar servicio ' + (i + 1)">
+                        <app-icon name="chevron-abajo" [size]="16" />
+                      </button>
+                      <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="quitarServicio(i)"
+                        [attr.aria-label]="'Quitar servicio ' + (i + 1)">
+                        <app-icon name="cerrar" [size]="16" />
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ol>
+              <button type="button" class="btn btn-sm" (click)="agregarServicio()">
+                <app-icon name="mas" [size]="16" /> Añadir servicio
+              </button>
+            </fieldset>
+
+            @for (b of BLOQUES.slice(1); track b.campo) {
+              <div class="field">
+                <label class="label" [for]="'pm-' + b.campo">{{ b.etiqueta }}</label>
+                <textarea class="textarea" [id]="'pm-' + b.campo" [name]="b.campo" [rows]="b.filas"
+                  [(ngModel)]="p[b.campo]" (focus)="enfocar($event, asignadorTexto(b.campo))"></textarea>
+                @if (b.ayuda) { <p class="hint">{{ b.ayuda }}</p> }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+
+      <div class="fm-previa" [class.is-oculto]="vistaMovil() === 'editar'">
+        <p class="hint fm-previa-nota">Vista previa con datos de ejemplo</p>
+        <app-vista-mantenimiento
+          [textos]="p"
+          [contexto]="CONTEXTO_EJEMPLO"
+          [empresa]="empresa()"
+          subtitulo="PM-0000-000 · fecha del presupuesto"
+          [cliente]="{ nombre: CONTEXTO_EJEMPLO['cliente'], nif: 'H00000000', direccion: 'Calle Ejemplo, 1', telefono: '', email: '' }"
+          [totales]="{ base: 180, iva: 37.8, mensual: 217.8, anualBase: 2160, anual: 2613.6, tipo: 21 }" />
+      </div>
+
+      <div class="action-bar fm-actions">
+        @if (!esNueva()) {
+          <button type="button" class="btn btn-ghost btn-icon fm-borrar" (click)="eliminar()" aria-label="Eliminar plantilla">
+            <app-icon name="borrar" [size]="18" />
+          </button>
+        }
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+          <app-icon name="guardar" [size]="18" /> {{ guardando() ? 'Guardando…' : (esNueva() ? 'Crear plantilla' : 'Guardar') }}
+        </button>
+      </div>
+    </form>
+  }
+</div>

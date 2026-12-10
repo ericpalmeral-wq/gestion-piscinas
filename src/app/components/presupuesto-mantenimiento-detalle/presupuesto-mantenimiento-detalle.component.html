@@ -1,0 +1,247 @@
+<div class="page">
+  <app-page-header
+    [titulo]="esNuevo() ? 'Nuevo presupuesto de mantenimiento' : (pm()?.numero || 'Presupuesto de mantenimiento')"
+    [subtitulo]="esNuevo() ? 'Elige plantilla y cliente, pon la cuota y listo' : (pm()?.cliente?.nombre ?? '')"
+    volver="/presupuestos"
+    [volverQuery]="{ tab: 'mantenimiento' }"
+    volverTexto="Mantenimiento">
+    @if (!esNuevo() && pm()?.id) {
+      <button type="button" class="btn" (click)="duplicar()">
+        <app-icon name="copiar" [size]="18" /> Duplicar
+      </button>
+    }
+  </app-page-header>
+
+  @if (cargando()) {
+    <div class="skeleton skeleton-block" style="height: 420px"></div>
+  } @else if (error()) {
+    <div class="notice notice-bad" role="alert">
+      <app-icon name="aviso" [size]="18" />
+      <span>{{ error() }}</span>
+    </div>
+  } @else if (pm(); as p) {
+    @if (esNuevo() && plantillas().length === 0) {
+      <div class="notice notice-info">
+        <app-icon name="info" [size]="18" />
+        <span>Aún no tienes plantillas. Puedes escribir los textos aquí, pero con una plantilla solo tendrás que poner el cliente y la cuota.</span>
+        <a class="btn btn-sm" [routerLink]="['/presupuestos', 'plantillas', 'nueva']" [queryParams]="{ ejemplo: 1 }">Crear plantilla</a>
+      </div>
+    }
+
+    <div class="segmented pmd-switch" role="group" aria-label="Modo">
+      <button type="button" [attr.aria-pressed]="vistaMovil() === 'editar'" (click)="vistaMovil.set('editar')">Editar</button>
+      <button type="button" [attr.aria-pressed]="vistaMovil() === 'previa'" (click)="vistaMovil.set('previa')">Vista previa</button>
+    </div>
+
+    <form class="pmd-layout" (ngSubmit)="guardar()" novalidate>
+      <div class="pmd-editor" [class.is-oculto]="vistaMovil() === 'previa'">
+        <!-- 1. Plantilla -->
+        @if (plantillas().length) {
+          <section class="card" aria-labelledby="pmd-s1">
+            <div class="card-header"><h2 id="pmd-s1"><span class="pmd-paso">1</span> Plantilla</h2></div>
+            <div class="card-body">
+              <div class="field">
+                <label class="label sr-only" for="pmd-plantilla">Plantilla</label>
+                <select id="pmd-plantilla" class="select" name="plantillaId" [ngModel]="p.plantillaId"
+                  (ngModelChange)="elegirPlantilla($event)">
+                  @for (pl of plantillas(); track pl.id) {
+                    <option [value]="pl.id">{{ pl.nombre }}{{ pl.predeterminada ? ' (por defecto)' : '' }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+          </section>
+        }
+
+        <!-- 2. Cliente -->
+        <section class="card" aria-labelledby="pmd-s2">
+          <div class="card-header"><h2 id="pmd-s2"><span class="pmd-paso">{{ plantillas().length ? 2 : 1 }}</span> Cliente</h2></div>
+          <div class="card-body stack">
+            <div class="field">
+              <label class="label" for="pmd-piscina">Piscina</label>
+              <select id="pmd-piscina" class="select" name="piscinaId" [ngModel]="p.piscinaId ?? ''"
+                (ngModelChange)="elegirPiscina($event)">
+                <option value="">Cliente nuevo, sin piscina</option>
+                @for (pis of piscinas(); track pis.id) {
+                  <option [value]="pis.id">{{ pis.nombre }}</option>
+                }
+              </select>
+              <p class="hint">Al elegir una piscina se rellenan el cliente, las frecuencias y la cuota que tenga.</p>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="label" for="pmd-cliente">Nombre o razón social</label>
+                <input id="pmd-cliente" class="input" name="cNombre" [(ngModel)]="p.cliente.nombre" (ngModelChange)="tocar()"
+                  autocomplete="off" [attr.aria-invalid]="intentoGuardar() && !p.cliente.nombre.trim()" />
+                @if (intentoGuardar() && !p.cliente.nombre.trim()) {
+                  <p class="field-error">Falta el nombre del cliente.</p>
+                }
+              </div>
+              <div class="field">
+                <label class="label" for="pmd-nif">NIF / CIF</label>
+                <input id="pmd-nif" class="input" name="cNif" [(ngModel)]="p.cliente.nif" autocomplete="off" />
+              </div>
+              <div class="field pmd-span">
+                <label class="label" for="pmd-dir">Dirección</label>
+                <input id="pmd-dir" class="input" name="cDir" [(ngModel)]="p.cliente.direccion" (ngModelChange)="tocar()" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label class="label" for="pmd-tel">Teléfono</label>
+                <input id="pmd-tel" class="input" type="tel" name="cTel" [(ngModel)]="p.cliente.telefono" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label class="label" for="pmd-email">Email</label>
+                <input id="pmd-email" class="input" type="email" name="cEmail" [(ngModel)]="p.cliente.email" autocomplete="off" />
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="label" for="pmd-fv">Limpiezas en verano</label>
+                <select id="pmd-fv" class="select" name="fv" [(ngModel)]="p.frecuenciaVerano" (ngModelChange)="tocar()">
+                  <option [ngValue]="undefined">Sin definir</option>
+                  @for (f of FRECUENCIAS; track f.valor) { <option [ngValue]="f.valor">{{ f.etiqueta }}</option> }
+                </select>
+              </div>
+              <div class="field">
+                <label class="label" for="pmd-fi">Limpiezas en invierno</label>
+                <select id="pmd-fi" class="select" name="fi" [(ngModel)]="p.frecuenciaInvierno" (ngModelChange)="tocar()">
+                  <option [ngValue]="undefined">Sin definir</option>
+                  @for (f of FRECUENCIAS; track f.valor) { <option [ngValue]="f.valor">{{ f.etiqueta }}</option> }
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Precio -->
+        <section class="card" aria-labelledby="pmd-s3">
+          <div class="card-header"><h2 id="pmd-s3"><span class="pmd-paso">{{ plantillas().length ? 3 : 2 }}</span> Precio</h2></div>
+          <div class="card-body stack">
+            <div class="pmd-precio">
+              <div class="field">
+                <label class="label" for="pmd-cuota">Cuota mensual sin IVA</label>
+                <div class="input-group has-suffix-long">
+                  <input id="pmd-cuota" class="input tnum pmd-cuota" type="number" inputmode="decimal" min="0" step="0.01"
+                    name="cuota" [(ngModel)]="p.cuotaMensual" (ngModelChange)="tocar()"
+                    [attr.aria-invalid]="intentoGuardar() && !(p.cuotaMensual > 0)" />
+                  <span class="input-suffix">€/mes</span>
+                </div>
+                @if (intentoGuardar() && !(p.cuotaMensual > 0)) {
+                  <p class="field-error">Pon la cuota mensual.</p>
+                }
+              </div>
+              <div class="field">
+                <label class="label" for="pmd-iva">IVA</label>
+                <div class="input-group">
+                  <input id="pmd-iva" class="input tnum" type="number" min="0" max="100" step="1" name="iva"
+                    [(ngModel)]="p.iva" (ngModelChange)="tocar()" />
+                  <span class="input-suffix">%</span>
+                </div>
+              </div>
+              <div class="field">
+                <label class="label" for="pmd-val">Validez</label>
+                <div class="input-group has-suffix-long">
+                  <input id="pmd-val" class="input tnum" type="number" min="1" step="1" name="validez"
+                    [(ngModel)]="p.validezDias" (ngModelChange)="tocar()" />
+                  <span class="input-suffix">días</span>
+                </div>
+              </div>
+              <div class="field">
+                <label class="label" for="pmd-fecha">Fecha</label>
+                <input id="pmd-fecha" class="input" type="date" name="fecha" [(ngModel)]="p.fecha" (ngModelChange)="tocar()" />
+              </div>
+            </div>
+
+            @if (totales(); as t) {
+              <dl class="pmd-totales tnum">
+                <div><dt>Al mes, IVA incluido</dt><dd>{{ formatearEuros(t.mensual) }}</dd></div>
+                <div><dt>Al año, sin IVA</dt><dd>{{ formatearEuros(t.anualBase) }}</dd></div>
+                <div class="is-main"><dt>Al año, IVA incluido</dt><dd>{{ formatearEuros(t.anual) }}</dd></div>
+              </dl>
+            }
+
+            <div class="field">
+              <span class="label" id="pmd-estado-lbl">Estado</span>
+              <div class="segmented" role="group" aria-labelledby="pmd-estado-lbl">
+                @for (e of ESTADOS; track e.valor) {
+                  <button type="button" [class]="e.seg" [attr.aria-pressed]="p.estado === e.valor" (click)="setEstado(e.valor)">
+                    {{ e.etiqueta }}
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Textos -->
+        <section class="card" aria-labelledby="pmd-s4">
+          <button type="button" class="card-header pmd-toggle" (click)="textosAbiertos.set(!textosAbiertos())"
+            [attr.aria-expanded]="textosAbiertos()" aria-controls="pmd-textos">
+            <h2 id="pmd-s4">Textos de este presupuesto</h2>
+            <span class="muted pmd-toggle-hint">{{ textosAbiertos() ? 'Ocultar' : 'Retocar' }}</span>
+            <app-icon name="chevron-abajo" [size]="18" [class.pmd-rot]="textosAbiertos()" />
+          </button>
+          @if (textosAbiertos()) {
+            <div class="card-body stack" id="pmd-textos">
+              <p class="hint">Los cambios solo afectan a este presupuesto, no a la plantilla.</p>
+              <div class="field">
+                <label class="label" for="pmd-t-introduccion">Introducción</label>
+                <textarea class="textarea" id="pmd-t-introduccion" name="t-introduccion" rows="4"
+                  [(ngModel)]="p.textos.introduccion" (ngModelChange)="tocarTextos()"></textarea>
+              </div>
+              <fieldset class="pmd-servicios">
+                <legend class="label">Servicios incluidos</legend>
+                @for (s of p.textos.servicios; track $index; let i = $index) {
+                  <div class="pmd-serv">
+                    <label class="sr-only" [for]="'pmd-serv-' + i">Servicio {{ i + 1 }}</label>
+                    <input class="input" [id]="'pmd-serv-' + i" [name]="'pmd-serv-' + i"
+                      [(ngModel)]="p.textos.servicios[i]" (ngModelChange)="tocarTextos()" autocomplete="off" />
+                    <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="quitarServicio(i)"
+                      [attr.aria-label]="'Quitar servicio ' + (i + 1)">
+                      <app-icon name="cerrar" [size]="16" />
+                    </button>
+                  </div>
+                }
+                <button type="button" class="btn btn-sm" (click)="agregarServicio()">
+                  <app-icon name="mas" [size]="16" /> Añadir servicio
+                </button>
+              </fieldset>
+              @for (b of BLOQUES.slice(1); track b.campo) {
+                <div class="field">
+                  <label class="label" [for]="'pmd-t-' + b.campo">{{ b.etiqueta }}</label>
+                  <textarea class="textarea" [id]="'pmd-t-' + b.campo" [name]="'t-' + b.campo" [rows]="b.filas"
+                    [(ngModel)]="p.textos[b.campo]" (ngModelChange)="tocarTextos()"></textarea>
+                </div>
+              }
+            </div>
+          }
+        </section>
+      </div>
+
+      <div class="pmd-previa" [class.is-oculto]="vistaMovil() === 'editar'">
+        <p class="hint pmd-previa-nota">Vista previa · lo resaltado aún no tiene dato</p>
+        <app-vista-mantenimiento
+          [textos]="p.textos"
+          [contexto]="contexto()"
+          [empresa]="empresa()"
+          [subtitulo]="(p.numero || 'Número al guardar') + ' · ' + fechaDocumento(p.fecha)"
+          [cliente]="p.cliente"
+          [totales]="totales()" />
+      </div>
+
+      <div class="action-bar pmd-actions">
+        @if (!esNuevo()) {
+          <button type="button" class="btn btn-ghost btn-icon pmd-borrar" (click)="eliminar()" aria-label="Eliminar presupuesto">
+            <app-icon name="borrar" [size]="18" />
+          </button>
+        }
+        <button type="button" class="btn" (click)="descargar()" [disabled]="generando()">
+          <app-icon name="descargar" [size]="18" /> {{ generando() ? 'Generando…' : 'PDF' }}
+        </button>
+        <button type="submit" class="btn btn-primary" [disabled]="guardando()">
+          <app-icon name="guardar" [size]="18" /> {{ guardando() ? 'Guardando…' : (esNuevo() ? 'Crear presupuesto' : 'Guardar') }}
+        </button>
+      </div>
+    </form>
+  }
+</div>

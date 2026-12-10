@@ -1,18 +1,35 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { Usuario } from '../../models/usuario';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { PageHeaderComponent } from '../../shared/ui/page-header.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { ROLES_USUARIO } from '../formulario-usuario/formulario-usuario.component';
 
 @Component({
   selector: 'app-perfil-usuario',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule, RouterLink, IconComponent, PageHeaderComponent],
   templateUrl: './perfil-usuario.component.html',
   styleUrls: ['./perfil-usuario.component.css']
 })
 export class PerfilUsuarioComponent implements OnInit {
   private authService = inject(AuthService);
+  private toast = inject(ToastService);
+
+  readonly anio = new Date().getFullYear();
+  mostrarContrasenas = signal(false);
+
+  etiquetaRol(): string {
+    return ROLES_USUARIO.find(r => r.valor === this.usuario()?.rol)?.etiqueta ?? '';
+  }
+
+  iniciales(): string {
+    return (this.usuario()?.nombre ?? '')
+      .split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]!.toUpperCase()).join('') || '?';
+  }
 
   usuario = signal<Usuario | null>(null);
 
@@ -51,7 +68,7 @@ export class PerfilUsuarioComponent implements OnInit {
       const uid = this.usuario()!.uid;
       await this.authService.actualizarPerfil(uid, nombre);
       this.usuario.set(this.authService.obtenerUsuarioActual());
-      this.exitoPerfil.set('Nombre actualizado correctamente.');
+      this.toast.ok('Nombre actualizado');
     } catch (err: any) {
       this.errorPerfil.set(err.message || 'Error al actualizar el perfil.');
     } finally {
@@ -83,7 +100,7 @@ export class PerfilUsuarioComponent implements OnInit {
       this.contrasenaActual.set('');
       this.contrasenaNueva.set('');
       this.contrasenaConfirmar.set('');
-      this.exitoContrasena.set('Contraseña cambiada correctamente.');
+      this.toast.ok('Contraseña cambiada');
     } catch (err: any) {
       const codigo = err?.code || err?.message || '';
       if (codigo.includes('wrong-password') || codigo.includes('invalid-credential')) {

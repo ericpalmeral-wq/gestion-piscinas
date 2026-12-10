@@ -1,90 +1,110 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { RouterLink, RouterLinkActive, Router } from '@angular/router';
-import { signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
-import { Usuario } from '../../models/usuario';
+import { IconComponent, NombreIcono } from '../../shared/ui/icon.component';
+import { ToastService } from '../../shared/ui/toast.service';
 
+interface ItemNav {
+  ruta: string;
+  texto: string;
+  icono: NombreIcono;
+  exacto?: boolean;
+}
+
+const ETIQUETA_ROL: Record<string, string> = {
+  administrador: 'Administrador',
+  gestor: 'Gestor',
+  tecnico: 'Técnico',
+  cliente: 'Cliente',
+  invitado: 'Invitado',
+};
+
+/**
+ * Navegación de la app: barra lateral en escritorio, cabecera + barra inferior en móvil.
+ */
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, IconComponent],
   templateUrl: './navbar.component.html',
-  styleUrls: ['./navbar.component.css']
+  styleUrls: ['./navbar.component.css'],
 })
-export class NavbarComponent implements OnInit {
+export class NavbarComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
+  private toast = inject(ToastService);
 
-  menuAbierto = false;
-  menuAdminAbierto = signal<boolean>(false);
-  menuUsuarioAbierto = signal<boolean>(false);
-  menuTareasAbierto = signal<boolean>(false);
-  usuarioActual = signal<Usuario | null>(null);
+  usuarioActual = toSignal(this.authService.usuarioActual$, { initialValue: null });
+  hojaAbierta = signal(false);
+  menuUsuarioAbierto = signal(false);
 
-  ngOnInit(): void {
-    // Obtener usuario actual del servicio de autenticación
-    this.authService.usuarioActual$.subscribe(usuario => {
-      this.usuarioActual.set(usuario);
+  constructor() {
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
+      this.hojaAbierta.set(false);
+      this.menuUsuarioAbierto.set(false);
     });
   }
 
-  toggleMenu(): void {
-    this.menuAbierto = !this.menuAbierto;
-  }
+  esAdmin = computed(() => this.usuarioActual()?.rol === 'administrador');
+  /** Administrador o gestor: ven y gestionan todo salvo usuarios y ajustes. */
+  esPersonal = computed(() => this.esAdmin() || this.usuarioActual()?.rol === 'gestor');
+  nombre = computed(() => this.usuarioActual()?.nombre || 'Usuario');
+  iniciales = computed(() =>
+    this.nombre()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join(''),
+  );
+  rol = computed(() => ETIQUETA_ROL[this.usuarioActual()?.rol || ''] || '');
 
-  cerrarMenu(): void {
-    this.menuAbierto = false;
-    this.menuAdminAbierto.set(false);
-    this.menuUsuarioAbierto.set(false);
-    this.menuTareasAbierto.set(false);
-  }
+  /** Navegación principal (escritorio: todo; móvil: primeros 4 + "Más"). */
+  principal = computed<ItemNav[]>(() => {
+    if (this.esPersonal()) {
+      return [
+        { ruta: '/', texto: 'Inicio', icono: 'inicio', exacto: true },
+        { ruta: '/piscinas', texto: 'Piscinas', icono: 'piscina' },
+        { ruta: '/tareas', texto: 'Tareas', icono: 'tareas' },
+        { ruta: '/presupuestos', texto: 'Presupuestos', icono: 'presupuesto' },
+      ];
+    }
+    return [
+      { ruta: '/', texto: 'Inicio', icono: 'inicio', exacto: true },
+      { ruta: '/perfil', texto: 'Mi perfil', icono: 'usuario' },
+    ];
+  });
 
-  toggleMenuAdmin(): void {
-    this.menuAdminAbierto.update(valor => !valor);
-  }
+  secundaria = computed<ItemNav[]>(() =>
+    this.esPersonal()
+      ? [
+          { ruta: '/informes', texto: 'Informes', icono: 'informe' },
+          { ruta: '/tareas-facturadas', texto: 'Tareas facturadas', icono: 'dinero' },
+          { ruta: '/libros', texto: 'Libros de registro', icono: 'libro' },
+        ]
+      : [],
+  );
 
-  toggleMenuTareas(): void {
-    this.menuTareasAbierto.update(valor => !valor);
-  }
+  administracion = computed<ItemNav[]>(() =>
+    this.esAdmin()
+      ? [
+          { ruta: '/usuarios', texto: 'Usuarios', icono: 'usuarios' },
+          { ruta: '/ajustes', texto: 'Ajustes', icono: 'ajustes' },
+        ]
+      : [],
+  );
 
-  toggleMenuUsuario(): void {
-    this.menuUsuarioAbierto.update(valor => !valor);
-  }
+  hayMas = computed(() => this.secundaria().length + this.administracion().length > 0);
 
   async logout(): Promise<void> {
     try {
       await this.authService.logout();
       this.router.navigate(['/login']);
-      this.cerrarMenu();
     } catch (error) {
-      console.error('Error al logout:', error);
+      console.error('Error al cerrar sesión:', error);
+      this.toast.error('No se pudo cerrar la sesión', 'Inténtalo de nuevo.');
     }
   }
-
-  esAdmin(): boolean {
-    return this.usuarioActual()?.rol === 'administrador';
-  }
-
-  puedeVerAdmin(): boolean {
-    return this.esAdmin();
-  }
-
-  obtenerNombreUsuario(): string {
-    return this.usuarioActual()?.nombre || 'Usuario';
-  }
-
-  obtenerColorRol(): string {
-    const rol = this.usuarioActual()?.rol;
-    const colores: { [key: string]: string } = {
-      'administrador': '#dc2626',
-      'gestor': '#2563eb',
-      'tecnico': '#7c3aed',
-      'cliente': '#059669',
-      'invitado': '#6b7280'
-    };
-    return colores[rol || ''] || '#6b7280';
-  }
 }
-
-

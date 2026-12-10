@@ -6,7 +6,10 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "emuladores": "firebase emulators:start --only auth,firestore --project demo-gestipool",
+    "sembrar": "node scripts/sembrar-emulador.mjs",
+    "start:emulador": "ng serve --configuration emulador"
   },
   "prettier": {
     "printWidth": 100,
@@ -30,9 +33,11 @@
     "@angular/forms": "^21.1.0",
     "@angular/platform-browser": "^21.1.0",
     "@angular/router": "^21.1.0",
+    "@fontsource-variable/figtree": "^5.3.1",
     "firebase": "^12.9.0",
     "jspdf": "^4.2.0",
     "jspdf-autotable": "^5.0.7",
+    "lucide-angular": "^1.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

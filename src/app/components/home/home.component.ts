@@ -1,5 +1,5 @@
-import { Component, OnInit, signal, inject, ChangeDetectorRef, NgZone } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { RouterLink, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, firstValueFrom } from 'rxjs';
@@ -7,9 +7,10 @@ import { PiscinasService } from '../../services/piscinas.service';
 import { TareasService } from '../../services/tareas.service';
 import { PresupuestosService } from '../../services/presupuestos.service';
 import { InformesService } from '../../services/informes.service';
-import { UsuariosService } from '../../services/usuarios.service';
-import { SeedService } from '../../services/seed.service';
 import { LibrosService } from '../../services/libros.service';
+import { AJUSTES_POR_DEFECTO, AjustesService } from '../../services/ajustes.service';
+import { ComponentesService, RevisionPendiente } from '../../services/componentes.service';
+import { limpiezaVencida, temporadaActual } from '../../utils/temporada';
 import { ControlDiarioAgua } from '../../models/libro';
 import { Piscina } from '../../models/piscina';
 import { Tarea } from '../../models/tarea';
@@ -17,452 +18,380 @@ import { Presupuesto } from '../../models/presupuesto';
 import { Informe } from '../../models/informe';
 import { Usuario } from '../../models/usuario';
 import { LineaPresupuesto } from '../../models/linea-presupuesto';
+import { IconComponent } from '../../shared/ui/icon.component';
+import { ModalComponent } from '../../shared/ui/modal.component';
+import { PageHeaderComponent } from '../../shared/ui/page-header.component';
+import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
+import { GaugeComponent } from '../../shared/ui/gauge.component';
+import { ToastService } from '../../shared/ui/toast.service';
+import { ConfirmService } from '../../shared/ui/confirm.service';
+import {
+  compararFechas,
+  fechaRelativa,
+  formatearFecha,
+  formatearFechaLarga,
+  hoyISO,
+} from '../../utils/fechas';
+import {
+  ETIQUETA_TESELA,
+  EstadoTesela,
+  RANGO_CLORO,
+  RANGO_PH,
+  estadoTesela,
+  parametrosFueraDeRango,
+} from '../../utils/piscina-estado';
+
+type EstadoTarea = Tarea['estado'];
+
+export const ETIQUETA_ESTADO_TAREA: Record<string, string> = {
+  pendiente: 'Pendiente',
+  'en progreso': 'En curso',
+  completada: 'Completada',
+  facturado: 'Facturada',
+};
+
+export const CLASE_ESTADO_TAREA: Record<string, string> = {
+  pendiente: 'badge-outline',
+  'en progreso': 'badge-warn',
+  completada: 'badge-ok',
+  facturado: 'badge-dark',
+};
+
+export const CLASE_PRIORIDAD: Record<string, string> = {
+  alta: 'badge-bad',
+  media: 'badge-brand',
+  baja: 'badge-off',
+};
 
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [
+    RouterLink,
+    FormsModule,
+    DecimalPipe,
+    IconComponent,
+    ModalComponent,
+    PageHeaderComponent,
+    EmptyStateComponent,
+    GaugeComponent,
+  ],
   templateUrl: './home.component.html',
-  styleUrls: ['./home.component.css']
+  styleUrls: ['./home.component.css'],
 })
 export class HomeComponent implements OnInit {
   private piscinasService = inject(PiscinasService);
   private tareasService = inject(TareasService);
   private presupuestosService = inject(PresupuestosService);
   private informesService = inject(InformesService);
-  private usuariosService = inject(UsuariosService);
-  private seedService = inject(SeedService);
   private librosService = inject(LibrosService);
-  private cdr = inject(ChangeDetectorRef);
-  private ngZone = inject(NgZone);
+  private ajustesService = inject(AjustesService);
+  private componentesService = inject(ComponentesService);
   private router = inject(Router);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
+
+  protected readonly RANGO_PH = RANGO_PH;
+  protected readonly RANGO_CLORO = RANGO_CLORO;
+  protected readonly ETIQUETA_TESELA = ETIQUETA_TESELA;
+  protected readonly ETIQUETA_ESTADO_TAREA = ETIQUETA_ESTADO_TAREA;
+  protected readonly CLASE_ESTADO_TAREA = CLASE_ESTADO_TAREA;
+  protected readonly CLASE_PRIORIDAD = CLASE_PRIORIDAD;
+  protected readonly formatearFecha = formatearFecha;
+  protected readonly fechaRelativa = fechaRelativa;
 
   usuarioActual = signal<Usuario | null>(null);
   cargando = signal(true);
-  cargandoDatos = signal(false);
-  generandoControles = signal(false);
+  hoyTexto = formatearFechaLarga(new Date());
+  verano = signal(AJUSTES_POR_DEFECTO.temporadaVerano);
+  temporada = computed(() => temporadaActual(this.verano()));
+  subtitulo = computed(() => `${this.hoyTexto} · temporada de ${this.temporada()}`);
 
-  // Admin
-  ultimasPiscinas = signal<Piscina[]>([]);
-  todasLasPiscinasGrafica = signal<Piscina[]>([]);
-  ultimosInformes = signal<Informe[]>([]);
-  ultimosPresupuestos = signal<Presupuesto[]>([]);
-  ultimasTareas = signal<Tarea[]>([]);
+  // Administrador / gestor
+  piscinas = signal<Piscina[]>([]);
+  informes = signal<Informe[]>([]);
+  presupuestos = signal<Presupuesto[]>([]);
+  tareas = signal<Tarea[]>([]);
 
   // Gestor
-  tareasCompletadas = signal<Tarea[]>([]);
-  presupuestosAceptados = signal<Presupuesto[]>([]);
-  todasLasTareasGestor = signal<Tarea[]>([]);
-  todasLasPiscinasGestor = signal<Piscina[]>([]);
-  terminoBuscadorGestor = '';
-  paginaActualGestor = 0;
-  tabGestor: 'activas' | 'facturadas' = 'activas';
+  terminoBuscadorGestor = signal('');
+  paginaActualGestor = signal(0);
+  tabGestor = signal<'activas' | 'facturadas'>('activas');
   readonly elementosPorPaginaGestor = 10;
 
-  // Cliente
+  // Cliente / técnico
   piscinasDelCliente = signal<Piscina[]>([]);
-
-  // Técnico
   piscinasDelTecnico = signal<Piscina[]>([]);
   actualizandoPiscina = signal<string | null>(null);
 
-  // Modal Nueva Tarea
-  mostrarModalTarea = false;
-  guardandoTarea = false;
-  errorModalTarea = '';
-  enviadoTarea = false;
-  nuevaTarea: Tarea = this.crearTareaVacia();
-
-  // Modal Resolución
-  mostrarModalResolucion = false;
-  tareaACompletar: Tarea | null = null;
-  resolucionTexto = '';
-  guardandoResolucion = false;
-
-  // Modal Detalle Tarea
-  mostrarModalDetalleTarea = false;
-  tareaSeleccionada: Tarea | null = null;
-
-  // Modal Piscina Técnico (pestañas)
-  mostrarModalPiscinaTecnico = false;
-  piscinaSeleccionadaTecnico: Piscina | null = null;
-  pestanaActivaTecnico: 'parametros' | 'tareas' | 'limpieza' = 'parametros';
+  // Hoja de piscina (técnico)
+  piscinaTecnico = signal<Piscina | null>(null);
+  pestanaTecnico = signal<'parametros' | 'tareas' | 'limpieza'>('parametros');
   tareasDePiscina = signal<Tarea[]>([]);
   cargandoTareasPiscina = signal(false);
+  cloroEditado: number | null = null;
+  phEditado: number | null = null;
+
+  // Nueva tarea
+  mostrarModalTarea = signal(false);
+  guardandoTarea = signal(false);
+  errorModalTarea = signal('');
+  nuevaTarea: Tarea = this.crearTareaVacia();
+
+  // Resolución
+  tareaACompletar = signal<Tarea | null>(null);
+  resolucionTexto = '';
+  guardandoResolucion = signal(false);
+
+  // Detalle de tarea
+  tareaSeleccionada = signal<Tarea | null>(null);
 
   estados = [
     { valor: 'pendiente', etiqueta: 'Pendiente' },
-    { valor: 'en progreso', etiqueta: 'En Progreso' },
-    { valor: 'completada', etiqueta: 'Completada' }
+    { valor: 'en progreso', etiqueta: 'En curso' },
+    { valor: 'completada', etiqueta: 'Completada' },
   ];
 
   prioridades = [
     { valor: 'baja', etiqueta: 'Baja' },
     { valor: 'media', etiqueta: 'Media' },
-    { valor: 'alta', etiqueta: 'Alta' }
+    { valor: 'alta', etiqueta: 'Alta' },
   ];
 
-  modulos = [
-    { titulo: 'Gestión de Piscinas', descripcion: 'Administra y monitorea todas tus piscinas', icono: '🏊', ruta: '/piscinas', color: '#3b82f6' },
-    { titulo: 'Informes', descripcion: 'Reportes detallados del estado de piscinas', icono: '📊', ruta: '/informes', color: '#10b981' },
-    { titulo: 'Presupuestos', descripcion: 'Gestiona presupuestos de mantenimiento', icono: '💰', ruta: '/presupuestos', color: '#f59e0b' },
-    { titulo: 'Tareas', descripcion: 'Tareas de mantenimiento pendientes', icono: '✓', ruta: '/tareas', color: '#8b5cf6' },
-    { titulo: 'Libros de Registro', descripcion: 'Registros históricos de operaciones', icono: '📚', ruta: '/libros', color: '#ec4899' }
-  ];
+  rol = computed(() => this.usuarioActual()?.rol);
+  primerNombre = computed(() => (this.usuarioActual()?.nombre || '').split(' ')[0]);
+
+  // ---------- Derivados del panel de administración ----------
+  mapaPiscinas = computed(() => new Map(this.piscinas().map((p) => [p.id, p])));
+
+  teselas = computed(() => this.ordenarPorEstado(this.piscinas()));
+  teselasTecnico = computed(() => this.ordenarPorEstado(this.piscinasDelTecnico()));
+
+  conteoEstados = computed(() => {
+    const c: Record<EstadoTesela, number> = { ok: 0, warn: 0, bad: 0, off: 0 };
+    for (const t of this.teselas()) c[t.estado]++;
+    return c;
+  });
+
+  piscinasFueraDeRango = computed(() =>
+    this.piscinas().filter((p) => p.estado !== 'cerrada' && parametrosFueraDeRango(p)),
+  );
+
+  tareasAbiertas = computed(() =>
+    this.tareas()
+      .filter((t) => t.estado === 'pendiente' || t.estado === 'en progreso')
+      .sort((a, b) => compararFechas(a.fechaVencimiento, b.fechaVencimiento)),
+  );
+
+  ultimosPresupuestos = computed(() =>
+    [...this.presupuestos()].sort((a, b) => compararFechas(b.fechaCreacion, a.fechaCreacion)).slice(0, 5),
+  );
+
+  ultimosInformes = computed(() =>
+    [...this.informes()].sort((a, b) => compararFechas(b.fechaActualizacion, a.fechaActualizacion)).slice(0, 5),
+  );
+
+  totalCuotas = computed(() => this.piscinas().reduce((acc, p) => acc + (Number(p.cuota) || 0), 0));
+  abiertas = computed(() => this.piscinas().filter((p) => p.estado === 'abierta').length);
+
+  productos = computed(() => {
+    const ps = this.piscinas();
+    const filas = [
+      {
+        clave: 'consumo',
+        etiqueta: 'Consumo semanal',
+        valor: ps.reduce((a, p) => a + (Number(p.consumoSemanal) || 0), 0),
+        piscinas: ps.filter((p) => (Number(p.consumoSemanal) || 0) > 0).length,
+      },
+      {
+        clave: 'algibon',
+        etiqueta: 'Algibón',
+        valor: ps.reduce((a, p) => a + (Number(p.algibonL) || 0), 0),
+        piscinas: ps.filter((p) => (Number(p.algibonL) || 0) > 0).length,
+      },
+      {
+        clave: 'bajaph',
+        etiqueta: 'Baja pH',
+        valor: ps.reduce((a, p) => a + (Number(p.bajaPHL) || 0), 0),
+        piscinas: ps.filter((p) => (Number(p.bajaPHL) || 0) > 0).length,
+      },
+    ];
+    const max = Math.max(...filas.map((f) => f.valor), 1);
+    return filas.map((f) => ({ ...f, porcentaje: (f.valor / max) * 100 }));
+  });
+
+  // ---------- Gestor ----------
+  tareasActivasGestor = computed(() => this.tareas().filter((t) => t.estado !== 'facturado'));
+  tareasFacturadasGestor = computed(() => this.tareas().filter((t) => t.estado === 'facturado'));
+
+  tareasFiltradas = computed(() => {
+    const termino = this.terminoBuscadorGestor().toLowerCase().trim();
+    const activas = this.tareasActivasGestor();
+    if (!termino) return activas;
+    return activas.filter(
+      (t) =>
+        t.descripcion.toLowerCase().includes(termino) ||
+        this.nombrePiscina(t.piscinaId).toLowerCase().includes(termino),
+    );
+  });
+
+  totalPaginasGestor = computed(() =>
+    Math.max(1, Math.ceil(this.tareasFiltradas().length / this.elementosPorPaginaGestor)),
+  );
+
+  tareasPaginadasGestor = computed(() => {
+    const inicio = this.paginaActualGestor() * this.elementosPorPaginaGestor;
+    return this.tareasFiltradas().slice(inicio, inicio + this.elementosPorPaginaGestor);
+  });
 
   ngOnInit(): void {
     const usuarioGuardado = localStorage.getItem('usuarioActual');
-    
-    if (usuarioGuardado) {
-      try {
-        const usuario = JSON.parse(usuarioGuardado) as Usuario;
-        this.usuarioActual.set(usuario);
-        this.cargarDatosDashboard(usuario);
-      } catch {
-        this.cargando.set(false);
-      }
-    } else {
+    if (!usuarioGuardado) {
+      this.cargando.set(false);
+      return;
+    }
+    try {
+      const usuario = JSON.parse(usuarioGuardado) as Usuario;
+      this.usuarioActual.set(usuario);
+      this.ajustesService.obtenerAjustes().subscribe((a) => this.verano.set(a.temporadaVerano));
+      this.cargarDatosDashboard(usuario);
+    } catch {
       this.cargando.set(false);
     }
   }
 
+  private ordenarPorEstado(piscinas: Piscina[]) {
+    const orden: Record<EstadoTesela, number> = { bad: 0, warn: 1, ok: 2, off: 3 };
+    return piscinas
+      .map((p) => ({ piscina: p, estado: this.estadoDe(p) }))
+      .sort(
+        (a, b) =>
+          orden[a.estado] - orden[b.estado] || a.piscina.nombre.localeCompare(b.piscina.nombre, 'es'),
+      );
+  }
+
+  estadoDe(p: Piscina): EstadoTesela {
+    return estadoTesela(p, limpiezaVencida(p, this.verano()));
+  }
+
+  /** Revisiones de componentes vencidas o en los próximos 30 días. */
+  private revisiones = signal<RevisionPendiente[]>([]);
+
+  /** Para el técnico, solo las de sus piscinas. */
+  revisionesVisibles = computed(() => {
+    // Solo piscinas que existen (y, para el técnico, las suyas).
+    const lista = this.rol() === 'tecnico' ? this.piscinasDelTecnico() : this.piscinas();
+    const ids = new Set(lista.map((p) => p.id));
+    return this.revisiones().filter((r) => ids.has(r.componente.piscinaId));
+  });
+
+  textoRevision(r: RevisionPendiente): string {
+    if (r.dias < 0) return `Revisión vencida hace ${-r.dias} ${r.dias === -1 ? 'día' : 'días'}`;
+    if (r.dias === 0) return 'Revisión hoy';
+    if (r.dias === 1) return 'Revisión mañana';
+    return `Revisión en ${r.dias} días`;
+  }
+
+  private cargarRevisiones(piscinaIds?: string[]): void {
+    // Si las reglas de Firestore aún no permiten la consulta, el aviso no se muestra.
+    this.componentesService.obtenerRevisionesPendientes(30, piscinaIds).subscribe({
+      next: (lista) => this.revisiones.set(lista),
+      error: () => this.revisiones.set([]),
+    });
+  }
+
+  piscinasLimpiezaAtrasada = computed(() =>
+    this.teselas().filter((t) => t.estado === 'warn').map((t) => t.piscina),
+  );
+
   private cargarDatosDashboard(usuario: Usuario): void {
     const rol = usuario.rol;
-    
-    // Si es cliente, cargar solo sus piscinas
+    // El técnico solo puede leer los componentes de sus piscinas: se cargan al tenerlas.
+    if (rol === 'administrador' || rol === 'gestor') this.cargarRevisiones();
+
     if (rol === 'cliente') {
       this.piscinasService.obtenerPiscinasDeCliente(usuario.uid).subscribe({
         next: (piscinas) => {
-          this.piscinasDelCliente.set(
-            piscinas.sort((a: any, b: any) => this.compararFechas(b.fechaCreacion, a.fechaCreacion))
-          );
+          this.piscinasDelCliente.set(piscinas.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')));
           this.cargando.set(false);
         },
-        error: () => {
-          this.cargando.set(false);
-        }
+        error: () => this.errorCarga(),
       });
       return;
     }
 
-    // Si es técnico, cargar las piscinas asignadas
     if (rol === 'tecnico') {
       this.piscinasService.obtenerPiscinasAsignadasATecnico(usuario.uid).subscribe({
         next: (piscinas) => {
           this.piscinasDelTecnico.set(
-            piscinas.sort((a: any, b: any) => this.compararFechas(a.ultimaLimpieza, b.ultimaLimpieza))
+            piscinas.sort((a, b) => compararFechas(a.ultimaLimpieza, b.ultimaLimpieza)),
           );
+          this.cargarRevisiones(piscinas.map((p) => p.id).filter(Boolean));
           this.cargando.set(false);
         },
-        error: () => {
-          this.cargando.set(false);
-        }
+        error: () => this.errorCarga(),
       });
       return;
     }
-    
-    // Cargar datos del dashboard para otros roles
+
     forkJoin({
       piscinas: this.piscinasService.obtenerPiscinas(),
       informes: this.informesService.obtenerTodosLosInformes(),
       presupuestos: this.presupuestosService.obtenerTodosLosPresupuestos(),
-      tareas: this.tareasService.obtenerTodasLasTareas()
+      tareas: this.tareasService.obtenerTodasLasTareas(),
     }).subscribe({
       next: ({ piscinas, informes, presupuestos, tareas }) => {
-        const piscinasOrdenadas = piscinas.sort((a: any, b: any) => this.compararFechas(b.fechaCreacion, a.fechaCreacion));
-        this.ultimasPiscinas.set(piscinasOrdenadas.slice(0, 5));
-        this.todasLasPiscinasGrafica.set(piscinasOrdenadas);
-        this.ultimosInformes.set(
-          informes.sort((a, b) => this.compararFechas(b.fechaActualizacion, a.fechaActualizacion)).slice(0, 5)
-        );
-        this.ultimosPresupuestos.set(
-          presupuestos.sort((a, b) => this.compararFechas(b.fechaCreacion, a.fechaCreacion)).slice(0, 5)
-        );
-        this.ultimasTareas.set(
-          tareas.sort((a, b) => this.compararFechas(b.fechaCreacion, a.fechaCreacion)).slice(0, 5)
-        );
-        
-        // Datos adicionales para el rol gestor
-        this.tareasCompletadas.set(
-          tareas.filter(t => t.estado === 'completada')
-            .sort((a, b) => this.compararFechas(b.fechaCreacion, a.fechaCreacion)).slice(0, 5)
-        );
-        this.presupuestosAceptados.set(
-          presupuestos.filter(p => p.estado === 'aceptado')
-            .sort((a, b) => this.compararFechas(b.fechaCreacion, a.fechaCreacion)).slice(0, 5)
-        );
-        // Todas las tareas para el gestor (tabla completa)
-        this.todasLasTareasGestor.set(
-          tareas.sort((a, b) => this.compararFechas(b.fechaCreacion, a.fechaCreacion))
-        );
-        this.todasLasPiscinasGestor.set(piscinas);
-        
+        this.piscinas.set(piscinas);
+        this.informes.set(informes);
+        this.presupuestos.set(presupuestos);
+        this.tareas.set(tareas.sort((a, b) => compararFechas(b.fechaCreacion, a.fechaCreacion)));
         this.cargando.set(false);
       },
-      error: () => {
-        this.cargando.set(false);
-      }
+      error: () => this.errorCarga(),
     });
-    
-    // Código legacy para gestor (ahora integrado arriba)
-    if (false && rol === 'gestor') {
-      forkJoin({
-        tareas: this.tareasService.obtenerTodasLasTareas(),
-        presupuestos: this.presupuestosService.obtenerTodosLosPresupuestos()
-      }).subscribe({
-        next: ({ tareas, presupuestos }) => {
-          this.tareasCompletadas.set(
-            tareas.filter(t => t.estado === 'completada')
-              .sort((a, b) => this.compararFechas(b.fechaCreacion, a.fechaCreacion)).slice(0, 5)
-          );
-          this.presupuestosAceptados.set(
-            presupuestos.filter(p => p.estado === 'aceptado')
-              .sort((a, b) => this.compararFechas(b.fechaCreacion, a.fechaCreacion)).slice(0, 5)
-          );
-          this.cargando.set(false);
-        },
-        error: () => this.cargando.set(false)
-      });
-    }
   }
 
-  private compararFechas(a: any, b: any): number {
-    const fa = a instanceof Date ? a.getTime() : new Date(a || 0).getTime();
-    const fb = b instanceof Date ? b.getTime() : new Date(b || 0).getTime();
-    return fa - fb;
+  private errorCarga(): void {
+    this.cargando.set(false);
+    this.toast.error('No se pudieron cargar los datos', 'Revisa la conexión y recarga la página.');
   }
 
-  formatearFecha(fecha: Date | string): string {
-    if (!fecha) return 'N/A';
-    const d = fecha instanceof Date ? fecha : new Date(fecha);
-    return d.toLocaleDateString('es-ES', { year: 'numeric', month: 'short', day: 'numeric' });
+  nombrePiscina(piscinaId: string): string {
+    const lista = this.piscinas().length ? this.piscinas() : this.piscinasDelTecnico();
+    return lista.find((p) => p.id === piscinaId)?.nombre ?? 'Sin piscina';
   }
 
-  getTotalLineas(lineas: LineaPresupuesto[]): number {
+  totalLineas(lineas: LineaPresupuesto[]): number {
     return (lineas || []).reduce((acc, l) => acc + (l.total || 0), 0);
   }
 
-  /**
-   * Devuelve el porcentaje del consumo para la barra de la gráfica
-   */
-  getConsumoPercent(consumo: number | undefined): number {
-    const maxConsumo = Math.max(...this.todasLasPiscinasGrafica().map(p => p.consumoSemanal || 0), 1);
-    return ((consumo || 0) / maxConsumo) * 100;
-  }
-
-  /**
-   * Devuelve el porcentaje para químicos (algibón o bajaPH)
-   */
-  getQuimicoPercent(valor: number | undefined, tipo: 'algibon' | 'bajaPH'): number {
-    const piscinas = this.todasLasPiscinasGrafica();
-    const maxValor = tipo === 'algibon' 
-      ? Math.max(...piscinas.map(p => p.algibonL || 0), 1)
-      : Math.max(...piscinas.map(p => p.bajaPHL || 0), 1);
-    return ((valor || 0) / maxValor) * 100;
-  }
-
-  /**
-   * Calcula el total de consumo semanal de todas las piscinas
-   */
-  getTotalConsumo(): number {
-    return this.todasLasPiscinasGrafica().reduce((acc, p) => acc + (p.consumoSemanal || 0), 0);
-  }
-
-  /**
-   * Calcula el total de cuotas de mantenimiento de todas las piscinas
-   */
-  getTotalCuotas(): number {
-    return this.todasLasPiscinasGrafica().reduce((acc, p) => acc + (p.cuota || 0), 0);
-  }
-
-  /**
-   * Calcula el total de algibón de todas las piscinas
-   */
-  getTotalAlgibon(): number {
-    return this.todasLasPiscinasGrafica().reduce((acc, p) => acc + (p.algibonL || 0), 0);
-  }
-
-  /**
-   * Calcula el total de baja pH de todas las piscinas
-   */
-  getTotalBajaPH(): number {
-    return this.todasLasPiscinasGrafica().reduce((acc, p) => acc + (p.bajaPHL || 0), 0);
-  }
-
-  getNumPiscinasConAlgibon(): number {
-    return this.todasLasPiscinasGrafica().filter(p => (p.algibonL || 0) > 0).length;
-  }
-
-  getNumPiscinasConBajaPH(): number {
-    return this.todasLasPiscinasGrafica().filter(p => (p.bajaPHL || 0) > 0).length;
-  }
-
-
-
-  getMaxColumna(): number {
-    return Math.max(
-      this.getTotalConsumo(),
-      this.getTotalAlgibon(),
-      this.getTotalBajaPH(),
-      1
-    );
-  }
-
-  getPiscinasPorEstado(estado: string): number {
-    return this.todasLasPiscinasGrafica().filter(p => p.estado === estado).length;
-  }
-
-  getColumnaPercent(valor: number): number {
-    return (valor / this.getMaxColumna()) * 100;
-  }
-
-  /**
-   * Devuelve el color según el nivel de consumo
-   */
-  getConsumoColor(consumo: number | undefined): string {
-    const c = consumo || 0;
-    if (c < 50) return '#10b981'; // Verde - bajo
-    if (c < 100) return '#f59e0b'; // Amarillo - medio
-    return '#ef4444'; // Rojo - alto
-  }
-
-  /**
-   * Carga datos de prueba en la base de datos
-   */
-  async cargarDatosPrueba(): Promise<void> {
-    if (confirm('¿Deseas agregar datos de prueba? Se crearán 10 piscinas, 10 informes y 10 presupuestos.')) {
-      this.cargandoDatos.set(true);
-      try {
-        await this.seedService.agregarTodosDatosPrueba();
-        alert('✓ Datos de prueba agregados correctamente. Por favor, recarga la página.');
-        // Recargar los datos del dashboard
-        const usuario = this.usuarioActual();
-        if (usuario) {
-          this.cargarDatosDashboard(usuario);
-        }
-      } catch (error) {
-        console.error('Error al cargar datos de prueba:', error);
-        alert('Error al cargar los datos de prueba. Verifica la consola para más detalles.');
-      } finally {
-        this.cargandoDatos.set(false);
-      }
-    }
-  }
-
-  /**
-   * Genera controles diarios para todas las piscinas con valores admitidos
-   */
-  async generarControlesDiarios(): Promise<void> {
-    if (!confirm('¿Deseas generar un control diario para todas las piscinas con la fecha de hoy?')) {
-      return;
-    }
-
-    this.generandoControles.set(true);
+  // ---------- Acciones de administrador ----------
+  async cambiarEstadoPresupuesto(presupuesto: Presupuesto): Promise<void> {
+    if (!presupuesto.id) return;
+    const nuevoEstado: 'pendiente' | 'aceptado' = presupuesto.estado === 'pendiente' ? 'aceptado' : 'pendiente';
     try {
-      // Obtener todos los libros
-      const libros = await firstValueFrom(this.librosService.obtenerTodosLosLibros());
-      
-      if (!libros || libros.length === 0) {
-        alert('No hay libros de registro disponibles. Asegúrate de que las piscinas tengan su libro creado.');
-        return;
-      }
-
-      // Generar fecha de hoy con hora aleatoria entre 7:00 y 10:00
-      const hoy = new Date();
-      const fechaStr = hoy.toISOString().split('T')[0];
-      
-      let controlesAgregados = 0;
-
-      for (const libro of libros) {
-        // Hora aleatoria entre 7:00 y 10:00
-        const horaAleatoria = 7 + Math.floor(Math.random() * 3);
-        const minutoAleatorio = Math.floor(Math.random() * 60);
-        const horaStr = `${horaAleatoria.toString().padStart(2, '0')}:${minutoAleatorio.toString().padStart(2, '0')}`;
-
-        // Generar valores dentro de rangos admitidos
-        const control: ControlDiarioAgua = {
-          fecha: fechaStr,
-          hora: horaStr,
-          idVaso: libro.piscinaId || 'vaso-principal',
-          ph: parseFloat((7.2 + Math.random() * 0.6).toFixed(1)), // pH entre 7.2 y 7.8
-          desinfectanteResidualLibreMgL: parseFloat((0.5 + Math.random() * 1.5).toFixed(2)), // Entre 0.5 y 2.0 mg/L
-          desinfectanteResidualCombinadoMgL: parseFloat((Math.random() * 0.6).toFixed(2)), // Máx 0.6 mg/L
-          turbidezNTU: parseFloat((0.1 + Math.random() * 0.4).toFixed(2)), // Entre 0.1 y 0.5 NTU
-          transparenciaCorrecta: true,
-          color: 'Cristalino',
-          olor: 'Normal',
-          temperaturaAguaC: parseFloat((24 + Math.random() * 4).toFixed(1)), // Entre 24 y 28°C
-          observaciones: 'Control diario - valores dentro de parámetros normales'
-        };
-
-        await this.librosService.agregarControlDiarioAgua(libro.id!, control);
-        controlesAgregados++;
-      }
-
-      alert(`✓ Se han agregado ${controlesAgregados} controles diarios con fecha ${fechaStr}.`);
-    } catch (error) {
-      console.error('Error al generar controles diarios:', error);
-      alert('Error al generar los controles diarios. Verifica la consola para más detalles.');
-    } finally {
-      this.generandoControles.set(false);
+      await this.presupuestosService.actualizarPresupuesto(presupuesto.id, { estado: nuevoEstado });
+      this.presupuestos.update((lista) =>
+        lista.map((p) => (p.id === presupuesto.id ? { ...p, estado: nuevoEstado } : p)),
+      );
+    } catch (err) {
+      console.error('Error al actualizar estado del presupuesto:', err);
+      this.toast.error('No se pudo cambiar el estado del presupuesto');
     }
   }
 
-  /**
-   * Actualiza los parámetros de una piscina (cloro, pH, última limpieza)
-   */
-  async actualizarParametrosPiscina(piscina: Piscina): Promise<void> {
-    if (!piscina.id) return;
-    
-    this.actualizandoPiscina.set(piscina.id);
-    try {
-      await this.piscinasService.actualizarPiscina(piscina.id, {
-        nivelCloro: piscina.nivelCloro,
-        pHAgua: piscina.pHAgua,
-        ultimaLimpieza: piscina.ultimaLimpieza
-      });
-    } catch {
-      alert('Error al actualizar los parámetros de la piscina');
-    } finally {
-      this.actualizandoPiscina.set(null);
-    }
-  }
-
-  /**
-   * Registra una nueva limpieza con la fecha actual
-   */
-  async registrarLimpiezaHoy(piscina: Piscina): Promise<void> {
-    if (!piscina.id) return;
-
-    piscina.ultimaLimpieza = new Date();
-    await this.actualizarParametrosPiscina(piscina);
-  }
-
-  /**
-   * Convierte string de fecha a Date para el input de fecha
-   */
-  actualizarFechaLimpieza(piscina: Piscina, fecha: string): void {
-    if (fecha) {
-      piscina.ultimaLimpieza = new Date(fecha);
-    }
-  }
-
-  // === Métodos del Modal Piscina Técnico ===
-  abrirModalPiscinaTecnico(piscina: Piscina): void {
-    this.piscinaSeleccionadaTecnico = piscina;
-    this.pestanaActivaTecnico = 'parametros';
-    this.mostrarModalPiscinaTecnico = true;
+  // ---------- Técnico: hoja de piscina ----------
+  abrirPiscinaTecnico(piscina: Piscina): void {
+    this.piscinaTecnico.set(piscina);
+    this.cloroEditado = piscina.nivelCloro ?? null;
+    this.phEditado = piscina.pHAgua ?? null;
+    this.pestanaTecnico.set('parametros');
     this.cargarTareasDePiscina(piscina.id!);
   }
 
-  cerrarModalPiscinaTecnico(): void {
-    this.mostrarModalPiscinaTecnico = false;
-    this.piscinaSeleccionadaTecnico = null;
+  cerrarPiscinaTecnico(): void {
+    this.piscinaTecnico.set(null);
     this.tareasDePiscina.set([]);
-  }
-
-  cambiarPestanaTecnico(pestana: 'parametros' | 'tareas' | 'limpieza'): void {
-    this.pestanaActivaTecnico = pestana;
   }
 
   cargarTareasDePiscina(piscinaId: string): void {
@@ -472,100 +401,87 @@ export class HomeComponent implements OnInit {
         this.tareasDePiscina.set(tareas);
         this.cargandoTareasPiscina.set(false);
       },
-      error: () => {
-        this.cargandoTareasPiscina.set(false);
-      }
+      error: () => this.cargandoTareasPiscina.set(false),
     });
+  }
+
+  private actualizarPiscinaLocal(id: string, cambios: Partial<Piscina>): void {
+    const aplicar = (lista: Piscina[]) => lista.map((p) => (p.id === id ? { ...p, ...cambios } : p));
+    this.piscinasDelTecnico.update(aplicar);
+    const actual = this.piscinaTecnico();
+    if (actual?.id === id) this.piscinaTecnico.set({ ...actual, ...cambios });
   }
 
   async guardarParametrosTecnico(): Promise<void> {
-    if (!this.piscinaSeleccionadaTecnico) return;
-    
-    const piscina = this.piscinaSeleccionadaTecnico;
-    
-    // Guardar parámetros de la piscina
-    await this.actualizarParametrosPiscina(piscina);
-    
-    // Crear registro diario en el libro
+    const piscina = this.piscinaTecnico();
+    if (!piscina?.id) return;
+
+    // Un campo vacío no es una lectura de 0: solo se guarda lo que se ha medido.
+    const leer = (v: unknown): number | undefined =>
+      v === null || v === undefined || v === '' || isNaN(Number(v)) ? undefined : Number(v);
+    const cloro = leer(this.cloroEditado);
+    const ph = leer(this.phEditado);
+    if (cloro === undefined && ph === undefined) {
+      this.toast.error('Introduce el cloro o el pH');
+      return;
+    }
+    const cambios: Partial<Piscina> = {};
+    if (cloro !== undefined) cambios.nivelCloro = cloro;
+    if (ph !== undefined) cambios.pHAgua = ph;
+
+    this.actualizandoPiscina.set(piscina.id);
     try {
-      const libro = await firstValueFrom(this.librosService.obtenerLibroPorPiscina(piscina.id!));
-      
+      await this.piscinasService.actualizarPiscina(piscina.id, cambios);
+      this.actualizarPiscinaLocal(piscina.id, cambios);
+    } catch {
+      this.toast.error('No se pudieron guardar los parámetros', 'Inténtalo de nuevo.');
+      this.actualizandoPiscina.set(null);
+      return;
+    }
+
+    try {
+      const libro = await firstValueFrom(this.librosService.obtenerLibroPorPiscina(piscina.id));
       if (libro && libro.id) {
         const ahora = new Date();
-        const year = ahora.getFullYear();
-        const month = (ahora.getMonth() + 1).toString().padStart(2, '0');
-        const day = ahora.getDate().toString().padStart(2, '0');
-        const fechaStr = `${year}-${month}-${day}`;
-        const horaStr = `${ahora.getHours().toString().padStart(2, '0')}:${ahora.getMinutes().toString().padStart(2, '0')}`;
-        
+        // Solo lo que ha medido el técnico: nada de valores por defecto ni inventados.
         const control: ControlDiarioAgua = {
-          fecha: fechaStr,
-          hora: horaStr,
+          fecha: hoyISO(ahora),
+          hora: `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`,
           idVaso: piscina.id || 'vaso-principal',
-          ph: piscina.pHAgua ?? 7.4,
-          desinfectanteResidualLibreMgL: piscina.nivelCloro ?? 1.0,
-          desinfectanteResidualCombinadoMgL: parseFloat((Math.random() * 0.4).toFixed(2)), // Máx 0.6 mg/L
-          turbidezNTU: parseFloat((0.2 + Math.random() * 0.3).toFixed(2)), // Entre 0.2 y 0.5 NTU
-          transparenciaCorrecta: true,
-          color: 'Cristalino',
-          olor: 'Normal',
-          temperaturaAguaC: parseFloat((25 + Math.random() * 3).toFixed(1)), // Entre 25 y 28°C
-          observaciones: 'Control registrado por técnico'
+          ph: cambios.pHAgua,
+          desinfectanteResidualLibreMgL: cambios.nivelCloro,
+          observaciones: 'Registrado desde el inicio (solo pH y cloro libre)',
         };
-        
         await this.librosService.agregarControlDiarioAgua(libro.id, control);
-        alert('✅ Parámetros actualizados y registro añadido al libro');
+        this.toast.ok('Parámetros guardados', 'También se ha añadido el control al libro de registro.');
       } else {
-        alert('✅ Parámetros actualizados (no se encontró libro para esta piscina)');
+        this.toast.ok('Parámetros guardados', 'Esta piscina aún no tiene libro de registro.');
       }
     } catch (error) {
       console.error('Error al añadir registro al libro:', error);
-      alert('✅ Parámetros actualizados (error al añadir registro al libro)');
+      this.toast.aviso('Parámetros guardados', 'No se pudo añadir el control al libro de registro.');
+    } finally {
+      this.actualizandoPiscina.set(null);
     }
   }
 
-  async registrarLimpiezaHoyModal(): Promise<void> {
-    if (!this.piscinaSeleccionadaTecnico) return;
-    this.piscinaSeleccionadaTecnico.ultimaLimpieza = new Date();
-    await this.actualizarParametrosPiscina(this.piscinaSeleccionadaTecnico);
-    alert('✅ Limpieza registrada correctamente');
-  }
-
-  cambiarEstadoTareaTecnico(tarea: Tarea, event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!tarea.id) return;
-
-    const estadosSiguientes: { [key: string]: 'pendiente' | 'en progreso' | 'completada' } = {
-      'pendiente': 'en progreso',
-      'en progreso': 'completada',
-      'completada': 'pendiente'
-    };
-
-    const nuevoEstado = estadosSiguientes[tarea.estado];
-    
-    // Si va a pasar a completada, cerrar modal y mostrar modal de resolución
-    if (nuevoEstado === 'completada') {
-      if (confirm('¿Estás seguro de que deseas completar esta tarea?')) {
-        this.cerrarModalPiscinaTecnico();
-        this.tareaACompletar = tarea;
-        this.resolucionTexto = tarea.resolucion || '';
-        this.mostrarModalResolucion = true;
-      }
-      return;
+  async registrarLimpiezaHoy(): Promise<void> {
+    const piscina = this.piscinaTecnico();
+    if (!piscina?.id) return;
+    this.actualizandoPiscina.set(piscina.id);
+    try {
+      const ahora = new Date();
+      await this.piscinasService.actualizarPiscina(piscina.id, { ultimaLimpieza: ahora });
+      this.actualizarPiscinaLocal(piscina.id, { ultimaLimpieza: ahora });
+      this.toast.ok('Limpieza registrada', piscina.nombre);
+    } catch {
+      this.toast.error('No se pudo registrar la limpieza', 'Inténtalo de nuevo.');
+    } finally {
+      this.actualizandoPiscina.set(null);
     }
-    
-    this.tareasService.actualizarTarea(tarea.id, { estado: nuevoEstado }).then(() => {
-      this.ngZone.run(() => {
-        tarea.estado = nuevoEstado;
-        this.cdr.detectChanges();
-      });
-    }).catch((err) => {
-      console.error('Error al actualizar estado:', err);
-    });
   }
 
-  // === Métodos del Modal Nueva Tarea ===
+  // ---------- Tareas ----------
   crearTareaVacia(): Tarea {
     return {
       piscinaId: '',
@@ -573,314 +489,179 @@ export class HomeComponent implements OnInit {
       estado: 'pendiente',
       prioridad: 'media',
       fechaCreacion: new Date().toISOString(),
-      fechaVencimiento: new Date().toISOString().split('T')[0],
-      responsable: ''
+      fechaVencimiento: hoyISO(),
+      responsable: '',
     };
   }
 
   abrirModalTarea(piscina: Piscina): void {
     this.nuevaTarea = this.crearTareaVacia();
     this.nuevaTarea.piscinaId = piscina.id || '';
-    this.errorModalTarea = '';
-    this.enviadoTarea = false;
-    this.mostrarModalTarea = true;
+    this.nuevaTarea.responsable = this.usuarioActual()?.nombre || '';
+    this.errorModalTarea.set('');
+    this.mostrarModalTarea.set(true);
   }
 
   cerrarModalTarea(): void {
-    this.mostrarModalTarea = false;
-    this.errorModalTarea = '';
-    this.enviadoTarea = false;
+    this.mostrarModalTarea.set(false);
+    this.errorModalTarea.set('');
   }
 
-  validarFormularioTarea(): boolean {
-    if (!this.nuevaTarea.piscinaId.trim()) {
-      this.errorModalTarea = 'Por favor selecciona una piscina';
-      return false;
-    }
+  async guardarNuevaTarea(): Promise<void> {
     if (!this.nuevaTarea.descripcion.trim()) {
-      this.errorModalTarea = 'Por favor ingresa una descripción';
-      return false;
+      this.errorModalTarea.set('Describe qué hay que hacer.');
+      return;
     }
     if (!this.nuevaTarea.fechaVencimiento) {
-      this.errorModalTarea = 'Por favor selecciona una fecha de vencimiento';
-      return false;
-    }
-    return true;
-  }
-
-  guardarNuevaTarea(): void {
-    this.enviadoTarea = true;
-    if (!this.validarFormularioTarea()) {
+      this.errorModalTarea.set('Elige una fecha de vencimiento.');
       return;
     }
 
-    this.guardandoTarea = true;
-    this.errorModalTarea = '';
-
-    this.tareasService.agregarTarea(this.nuevaTarea).then(() => {
-      this.guardandoTarea = false;
+    this.guardandoTarea.set(true);
+    this.errorModalTarea.set('');
+    try {
+      await this.tareasService.agregarTarea(this.nuevaTarea);
       this.cerrarModalTarea();
-      alert('✅ Tarea creada correctamente');
-    }).catch((err) => {
-      console.error('Error creando tarea:', err);
-      this.errorModalTarea = 'Error al crear la tarea. Por favor, intenta de nuevo.';
-      this.guardandoTarea = false;
-    });
-  }
-
-  obtenerNombrePiscina(piscinaId: string): string {
-    const piscina = this.piscinasDelTecnico().find(p => p.id === piscinaId);
-    return piscina ? piscina.nombre : 'Sin especificar';
-  }
-
-  cambiarEstadoTarea(tarea: Tarea, event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!tarea.id) return;
-
-    const estadosSiguientes: { [key: string]: 'pendiente' | 'en progreso' | 'completada' } = {
-      'pendiente': 'en progreso',
-      'en progreso': 'completada',
-      'completada': 'pendiente'
-    };
-
-    const nuevoEstado = estadosSiguientes[tarea.estado];
-    
-    // Si va a pasar a completada, mostrar confirmación y modal de resolución
-    if (nuevoEstado === 'completada') {
-      if (confirm('¿Estás seguro de que deseas completar esta tarea?')) {
-        this.tareaACompletar = tarea;
-        this.resolucionTexto = tarea.resolucion || '';
-        this.mostrarModalResolucion = true;
+      this.toast.ok('Tarea creada');
+      if (this.piscinaTecnico()?.id === this.nuevaTarea.piscinaId) {
+        this.cargarTareasDePiscina(this.nuevaTarea.piscinaId);
       }
+    } catch (err) {
+      console.error('Error creando tarea:', err);
+      this.errorModalTarea.set('No se pudo crear la tarea. Inténtalo de nuevo.');
+    } finally {
+      this.guardandoTarea.set(false);
+    }
+  }
+
+  /** Avanza el estado: pendiente → en curso → (resolución) completada. */
+  async avanzarEstadoTarea(tarea: Tarea): Promise<void> {
+    if (!tarea.id) return;
+    if (tarea.estado === 'en progreso') {
+      this.tareaSeleccionada.set(null);
+      this.resolucionTexto = tarea.resolucion || '';
+      this.tareaACompletar.set(tarea);
       return;
     }
-    
-    this.tareasService.actualizarTarea(tarea.id, { estado: nuevoEstado }).then(() => {
-      this.ngZone.run(() => {
-        tarea.estado = nuevoEstado;
-      });
-    }).catch((err) => {
+    const nuevoEstado: EstadoTarea = tarea.estado === 'pendiente' ? 'en progreso' : 'pendiente';
+    try {
+      await this.tareasService.actualizarTarea(tarea.id, { estado: nuevoEstado });
+      this.reemplazarTarea(tarea.id, { estado: nuevoEstado });
+    } catch (err) {
       console.error('Error al actualizar estado:', err);
-    });
+      this.toast.error('No se pudo cambiar el estado de la tarea');
+    }
+  }
+
+  private reemplazarTarea(id: string, cambios: Partial<Tarea>): void {
+    const aplicar = (lista: Tarea[]) => lista.map((t) => (t.id === id ? { ...t, ...cambios } : t));
+    this.tareas.update(aplicar);
+    this.tareasDePiscina.update(aplicar);
+    const sel = this.tareaSeleccionada();
+    if (sel?.id === id) this.tareaSeleccionada.set({ ...sel, ...cambios });
   }
 
   cerrarModalResolucion(): void {
-    this.mostrarModalResolucion = false;
-    this.tareaACompletar = null;
+    this.tareaACompletar.set(null);
     this.resolucionTexto = '';
   }
 
-  guardarResolucion(): void {
-    if (!this.tareaACompletar?.id) return;
-    
-    this.guardandoResolucion = true;
-    const tareaRef = this.tareaACompletar;
-    const resolucion = this.resolucionTexto;
-    const fechaCompletada = new Date().toISOString().split('T')[0];
-    
-    this.tareasService.actualizarTarea(tareaRef.id!, { 
-      estado: 'completada',
-      resolucion: resolucion,
-      fechaVencimiento: fechaCompletada
-    }).then(() => {
-      this.ngZone.run(() => {
-        tareaRef.estado = 'completada';
-        tareaRef.resolucion = resolucion;
-        tareaRef.fechaVencimiento = fechaCompletada;
-        this.guardandoResolucion = false;
-        this.cerrarModalResolucion();
-        this.cdr.detectChanges();
-      });
-    }).catch((err) => {
-      this.ngZone.run(() => {
-        console.error('Error al guardar resolución:', err);
-        this.guardandoResolucion = false;
-        this.cerrarModalResolucion();
-        this.cdr.detectChanges();
-        alert('Error al completar la tarea. Verifica que estés autenticado.');
-      });
-    });
+  async guardarResolucion(): Promise<void> {
+    const tarea = this.tareaACompletar();
+    if (!tarea?.id) return;
+
+    this.guardandoResolucion.set(true);
+    const cambios = {
+      estado: 'completada' as const,
+      resolucion: this.resolucionTexto,
+      fechaVencimiento: hoyISO(),
+    };
+    try {
+      await this.tareasService.actualizarTarea(tarea.id, cambios);
+      this.reemplazarTarea(tarea.id, cambios);
+      this.cerrarModalResolucion();
+      this.toast.ok('Tarea completada');
+    } catch (err) {
+      console.error('Error al guardar resolución:', err);
+      this.toast.error('No se pudo completar la tarea', 'Comprueba que tu sesión sigue activa.');
+    } finally {
+      this.guardandoResolucion.set(false);
+    }
   }
 
-  cambiarEstadoPresupuesto(presupuesto: Presupuesto, event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!presupuesto.id) return;
-
-    const nuevoEstado: 'pendiente' | 'aceptado' = presupuesto.estado === 'pendiente' ? 'aceptado' : 'pendiente';
-    
-    this.presupuestosService.actualizarPresupuesto(presupuesto.id, { estado: nuevoEstado }).then(() => {
-      this.ngZone.run(() => {
-        presupuesto.estado = nuevoEstado;
-      });
-    }).catch((err) => {
-      console.error('Error al actualizar estado del presupuesto:', err);
-    });
-  }
-
-  // Modal Detalle Tarea
   abrirDetalleTarea(tarea: Tarea): void {
-    this.tareaSeleccionada = tarea;
-    this.mostrarModalDetalleTarea = true;
+    this.tareaSeleccionada.set(tarea);
   }
 
-  cerrarDetalleTarea(): void {
-    this.mostrarModalDetalleTarea = false;
-    this.tareaSeleccionada = null;
-  }
-
-  cambiarEstadoDesdeModal(): void {
-    if (!this.tareaSeleccionada) return;
-    
-    // Guardar referencia antes de cerrar el modal
-    const tarea = this.tareaSeleccionada;
-    
-    // Crear un evento falso para reutilizar la lógica existente
-    const fakeEvent = { preventDefault: () => {}, stopPropagation: () => {} } as Event;
-    
-    if (tarea.estado === 'en progreso') {
-      // Va a completarse, cerrar modal de detalle y abrir modal de resolución
-      this.cerrarDetalleTarea();
-      if (confirm('¿Estás seguro de que deseas completar esta tarea?')) {
-        this.tareaACompletar = tarea;
-        this.resolucionTexto = tarea.resolucion || '';
-        this.mostrarModalResolucion = true;
-      }
-    } else {
-      // Pasar de pendiente a en progreso
-      this.cambiarEstadoTarea(tarea, fakeEvent);
-      this.cerrarDetalleTarea();
-    }
-  }
-
-  // ========== Métodos para tabla de tareas del gestor ==========
-  obtenerNombrePiscinaGestor(piscinaId: string): string {
-    const piscina = this.todasLasPiscinasGestor().find(p => p.id === piscinaId);
-    return piscina ? piscina.nombre : 'Sin especificar';
-  }
-
-  obtenerClaseEstado(estado: string): string {
-    switch (estado) {
-      case 'completada': return 'estado-completada';
-      case 'en progreso': return 'estado-en-progreso';
-      case 'pendiente': return 'estado-pendiente';
-      case 'facturado': return 'estado-facturado';
-      default: return 'estado-pendiente';
-    }
-  }
-
-  obtenerClasePrioridad(prioridad: string): string {
-    switch (prioridad) {
-      case 'alta': return 'prioridad-alta';
-      case 'media': return 'prioridad-media';
-      case 'baja': return 'prioridad-baja';
-      default: return 'prioridad-media';
-    }
-  }
-
-  get tareasFiltradas(): Tarea[] {
-    const termino = this.terminoBuscadorGestor.toLowerCase().trim();
-    const activas = this.todasLasTareasGestor().filter(t => t.estado !== 'facturado');
-    if (!termino) {
-      return activas;
-    }
-    return activas.filter(tarea =>
-      tarea.descripcion.toLowerCase().includes(termino) ||
-      this.obtenerNombrePiscinaGestor(tarea.piscinaId).toLowerCase().includes(termino)
-    );
-  }
-
-  get tareasFacturadasGestor(): Tarea[] {
-    return this.todasLasTareasGestor().filter(t => t.estado === 'facturado');
-  }
-
-  get tareasFiltradasTotalGestor(): number {
-    return this.todasLasTareasGestor().filter(t => t.estado !== 'facturado').length;
-  }
-
-  get tareasPaginadasGestor(): Tarea[] {
-    const inicio = this.paginaActualGestor * this.elementosPorPaginaGestor;
-    const fin = inicio + this.elementosPorPaginaGestor;
-    return this.tareasFiltradas.slice(inicio, fin);
-  }
-
-  get totalPaginasGestor(): number {
-    return Math.ceil(this.tareasFiltradas.length / this.elementosPorPaginaGestor);
+  // ---------- Gestor ----------
+  buscarGestor(valor: string): void {
+    this.terminoBuscadorGestor.set(valor);
+    this.paginaActualGestor.set(0);
   }
 
   paginaAnteriorGestor(): void {
-    if (this.paginaActualGestor > 0) {
-      this.paginaActualGestor--;
-    }
+    this.paginaActualGestor.update((p) => Math.max(0, p - 1));
   }
 
   paginaSiguienteGestor(): void {
-    if (this.paginaActualGestor < this.totalPaginasGestor - 1) {
-      this.paginaActualGestor++;
-    }
-  }
-
-  actualizarBuscadorGestor(event: Event): void {
-    this.terminoBuscadorGestor = (event.target as HTMLInputElement).value;
-    this.paginaActualGestor = 0;
+    this.paginaActualGestor.update((p) => Math.min(this.totalPaginasGestor() - 1, p + 1));
   }
 
   verTareaGestor(id: string | undefined): void {
-    if (id) {
-      this.router.navigate(['/tareas', id]);
+    if (id) this.router.navigate(['/tareas', id]);
+  }
+
+  async facturarTareaGestor(tarea: Tarea): Promise<void> {
+    if (!tarea.id) return;
+    const ok = await this.confirm.confirmar({
+      titulo: 'Marcar como facturada',
+      mensaje: tarea.descripcion,
+      confirmar: 'Facturar',
+    });
+    if (!ok) return;
+    try {
+      await this.tareasService.actualizarTarea(tarea.id, { estado: 'facturado' });
+      this.reemplazarTarea(tarea.id, { estado: 'facturado' });
+      this.toast.ok('Tarea facturada');
+    } catch (err) {
+      console.error('Error al facturar tarea:', err);
+      this.toast.error('No se pudo marcar como facturada');
     }
   }
 
-  facturarTareaGestor(tarea: Tarea, event: Event): void {
-    event.stopPropagation();
+  async desfacturarTareaGestor(tarea: Tarea): Promise<void> {
     if (!tarea.id) return;
-    if (!confirm('¿Marcar esta tarea como facturada?')) return;
-    this.tareasService.actualizarTarea(tarea.id, { estado: 'facturado' }).then(() => {
-      this.ngZone.run(() => {
-        this.todasLasTareasGestor.set(
-          this.todasLasTareasGestor().map(t => t.id === tarea.id ? { ...t, estado: 'facturado' as const } : t)
-        );
-        this.cdr.detectChanges();
-      });
-    }).catch((err) => {
-      console.error('Error al facturar tarea:', err);
-      alert('Error al marcar la tarea como facturada');
+    const ok = await this.confirm.confirmar({
+      titulo: 'Quitar de facturadas',
+      mensaje: 'La tarea volverá al estado completada.',
+      confirmar: 'Quitar',
     });
-  }
-
-  desfacturarTareaGestor(tarea: Tarea, event: Event): void {
-    event.stopPropagation();
-    if (!tarea.id) return;
-    if (!confirm('¿Quitar esta tarea de facturadas? Volverá al estado completada.')) return;
-    this.tareasService.actualizarTarea(tarea.id, { estado: 'completada' }).then(() => {
-      this.ngZone.run(() => {
-        this.todasLasTareasGestor.set(
-          this.todasLasTareasGestor().map(t => t.id === tarea.id ? { ...t, estado: 'completada' as const } : t)
-        );
-        this.cdr.detectChanges();
-      });
-    }).catch((err) => {
+    if (!ok) return;
+    try {
+      await this.tareasService.actualizarTarea(tarea.id, { estado: 'completada' });
+      this.reemplazarTarea(tarea.id, { estado: 'completada' });
+    } catch (err) {
       console.error('Error al desfacturar tarea:', err);
-      alert('Error al cambiar el estado de la tarea');
-    });
+      this.toast.error('No se pudo cambiar el estado de la tarea');
+    }
   }
 
-  eliminarTareaGestor(id: string | undefined, event: Event): void {
-    event.stopPropagation();
-    if (id && confirm('¿Estás seguro de que deseas eliminar esta tarea?')) {
-      this.tareasService.eliminarTarea(id).then(() => {
-        this.ngZone.run(() => {
-          // Actualizar la lista de tareas
-          this.todasLasTareasGestor.set(
-            this.todasLasTareasGestor().filter(t => t.id !== id)
-          );
-          this.cdr.detectChanges();
-        });
-      }).catch((err) => {
-        console.error('Error al eliminar tarea:', err);
-        alert('Error al eliminar la tarea');
-      });
+  async eliminarTareaGestor(tarea: Tarea): Promise<void> {
+    if (!tarea.id) return;
+    const ok = await this.confirm.confirmar({
+      titulo: 'Eliminar tarea',
+      mensaje: `«${tarea.descripcion}» se eliminará definitivamente.`,
+      confirmar: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
+    try {
+      await this.tareasService.eliminarTarea(tarea.id);
+      this.tareas.update((lista) => lista.filter((t) => t.id !== tarea.id));
+      this.toast.ok('Tarea eliminada');
+    } catch (err) {
+      console.error('Error al eliminar tarea:', err);
+      this.toast.error('No se pudo eliminar la tarea');
     }
   }
 }

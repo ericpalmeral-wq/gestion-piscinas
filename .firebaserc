@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "ejl-gestipool"
+    "default": "gestipool-e47de",
+    "ejl": "ejl-gestipool"
   }
 }

@@ -1,27 +1,24 @@
 import { Component, signal, inject } from '@angular/core';
 import { RouterOutlet, Router, NavigationEnd } from '@angular/router';
-import { CommonModule } from '@angular/common';
-import { NavbarComponent } from './components/navbar/navbar.component';
-import { FooterComponent } from './components/footer/footer.component';
-import { CookieConsentComponent } from './components/cookie-consent/cookie-consent.component';
 import { filter } from 'rxjs';
+import { NavbarComponent } from './components/navbar/navbar.component';
+import { CookieConsentComponent } from './components/cookie-consent/cookie-consent.component';
+import { ToastsComponent } from './shared/ui/toasts.component';
+import { ConfirmDialogComponent } from './shared/ui/confirm-dialog.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, NavbarComponent, FooterComponent, CookieConsentComponent, CommonModule],
+  imports: [RouterOutlet, NavbarComponent, CookieConsentComponent, ToastsComponent, ConfirmDialogComponent],
   templateUrl: './app.html',
-  styleUrl: './app.css'
+  styleUrl: './app.css',
 })
 export class App {
-  protected readonly title = signal('gestipool');
   mostrarNavbar = signal(true);
   private router = inject(Router);
 
   constructor() {
-    this.router.events.pipe(
-      filter(e => e instanceof NavigationEnd)
-    ).subscribe((e: any) => {
-      const url = e.urlAfterRedirects || e.url;
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
+      const url = (e as NavigationEnd).urlAfterRedirects || (e as NavigationEnd).url;
       this.mostrarNavbar.set(!url.startsWith('/publica/') && !url.startsWith('/login'));
     });
   }
