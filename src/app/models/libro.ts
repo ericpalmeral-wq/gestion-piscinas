@@ -34,47 +34,69 @@ export interface DatoVaso {
   tipoDesinfectante: string;
 }
 
+// Registro sanitario: cada medición es opcional porque solo se guarda lo que se ha medido.
+// Nunca se rellena con valores por defecto ni inventados: lo que falta se muestra como «—».
+
 export interface ControlDiarioAgua {
   fecha: string;
   hora: string;
   idVaso: string;
-  ph: number;
-  desinfectanteResidualLibreMgL: number;
-  desinfectanteResidualCombinadoMgL: number;
-  turbidezNTU: number;
-  transparenciaCorrecta: boolean;
-  color: string;
-  olor: string;
-  temperaturaAguaC: number;
+  ph?: number;
+  desinfectanteResidualLibreMgL?: number;
+  desinfectanteResidualCombinadoMgL?: number;
+  turbidezNTU?: number;
+  transparenciaCorrecta?: boolean;
+  color?: string;
+  olor?: string;
+  temperaturaAguaC?: number;
   observaciones: string;
 }
 
 export interface ControlAirePiscinaCubierta {
   fecha: string;
   hora: string;
-  temperaturaAmbienteC: number;
-  humedadRelativaPorcentaje: number;
-  co2Ppm: number;
-  cloroAmbienteMgM3: number;
+  temperaturaAmbienteC?: number;
+  humedadRelativaPorcentaje?: number;
+  co2Ppm?: number;
+  cloroAmbienteMgM3?: number;
   observaciones: string;
 }
 
 export interface ControlPeriodicoAgua {
   fechaMuestreo: string;
   idVaso: string;
-  ph: number;
-  desinfectanteResidualLibreMgL: number;
-  desinfectanteResidualCombinadoMgL: number;
-  turbidezNTU: number;
-  alcalinidadMgL: number;
-  acidoIsocianuricoMgL: number;
-  conductividadUsCm: number;
-  eColiUfc100ml: number;
-  pseudomonasAeruginosaUfc100ml: number;
-  legionellaUfcL: number;
-  resultadoConforme: boolean;
+  ph?: number;
+  desinfectanteResidualLibreMgL?: number;
+  desinfectanteResidualCombinadoMgL?: number;
+  turbidezNTU?: number;
+  alcalinidadMgL?: number;
+  acidoIsocianuricoMgL?: number;
+  conductividadUsCm?: number;
+  eColiUfc100ml?: number;
+  pseudomonasAeruginosaUfc100ml?: number;
+  legionellaUfcL?: number;
+  resultadoConforme?: boolean;
   laboratorio: string;
   observaciones: string;
+}
+
+/** Campos de un control que son mediciones (todo menos fecha, hora, vaso, laboratorio y observaciones). */
+const CAMPOS_NO_MEDIDOS = ['fecha', 'hora', 'fechaMuestreo', 'idVaso', 'laboratorio', 'observaciones'];
+
+/**
+ * Quita lo que no se ha rellenado (vacío, null, NaN). Un input numérico vacío da null y
+ * Firestore no admite undefined: así lo no medido simplemente no se guarda.
+ */
+export function soloRellenado<T extends object>(control: T): T {
+  return Object.fromEntries(
+    Object.entries(control).filter(([, v]) =>
+      v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '') && !(typeof v === 'number' && isNaN(v))),
+  ) as T;
+}
+
+/** Cuántas mediciones tiene un control (para no guardar controles vacíos). */
+export function numeroDeMediciones(control: object): number {
+  return Object.keys(soloRellenado(control)).filter(k => !CAMPOS_NO_MEDIDOS.includes(k)).length;
 }
 
 export interface Incidencia {

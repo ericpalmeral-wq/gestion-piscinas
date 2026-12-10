@@ -183,6 +183,25 @@ async function main() {
     for (const { id, ...i } of intervenciones) await escribir(`piscinas/${pid}/componentes/${cid}/intervenciones/${id}`, i);
   }
 
+  console.log('Libro de registro…');
+  // Un libro para Los Pinos con un control antiguo; los nuevos se prueban desde la app.
+  await escribir('libros/l-pinos', {
+    piscinaId: 'p-pinos',
+    identificacionPiscina: {
+      nombrePiscina: 'Comunidad Los Pinos', direccion: 'C/ Los Pinos 12', municipio: 'Alicante', codigoPostal: '03001',
+      provincia: 'Alicante', titular: { nombre: 'Comunidad de Propietarios Los Pinos', nifCif: 'H00000000', telefono: '', email: '' },
+      tipoPiscina: 'Comunidad', uso: 'Uso colectivo', fechaAperturaTemporada: '', fechaCierreTemporada: '',
+    },
+    datosVasos: [],
+    controlesDiariosAgua: [
+      { fecha: dia(-1), hora: '09:15', idVaso: 'vaso-principal', ph: 7.4, desinfectanteResidualLibreMgL: 1.1, observaciones: 'Control de ejemplo' },
+    ],
+    controlesAirePiscinaCubierta: [], controlesPeriodicosAgua: [], incidencias: [], tratamientosAgua: [], mantenimientoInstalaciones: [],
+    resumenAnualSILOE: { anio: String(hoy.getFullYear()), numeroTotalMuestreos: 0, numeroMuestreosConformes: 0, numeroIncidencias: 0,
+      valorMedioPh: 0, valorMinimoPh: 0, valorMaximoPh: 0, valorMedioDesinfectante: 0, valorMinimoDesinfectante: 0, valorMaximoDesinfectante: 0 },
+    fechaCreacion: iso(-30), fechaActualizacion: iso(-1),
+  });
+
   console.log('Tareas, informes y presupuestos…');
   for (const [i, t] of TAREAS.entries()) await escribir(`tareas/t-${i + 1}`, t);
   for (const { id, ...inf } of INFORMES) await escribir(`informes/${id}`, inf);

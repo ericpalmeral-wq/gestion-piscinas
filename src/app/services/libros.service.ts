@@ -7,6 +7,7 @@ import {
   deleteDoc, 
   doc, 
   updateDoc, 
+  arrayUnion,
   getDoc,
   query,
   where 
@@ -16,6 +17,7 @@ import { map, catchError } from 'rxjs/operators';
 import { 
   Libro, 
   crearLibroVacio,
+  soloRellenado,
   ControlDiarioAgua,
   ControlAirePiscinaCubierta,
   ControlPeriodicoAgua,
@@ -132,34 +134,30 @@ export class LibrosService {
   /**
    * Agrega un control diario de agua
    */
+  // Los controles se añaden con arrayUnion: es atómico, así que dos técnicos que guardan
+  // a la vez no se pisan (antes se leía la lista entera y se reescribía). Solo se guarda lo medido.
   async agregarControlDiarioAgua(libroId: string, control: ControlDiarioAgua): Promise<void> {
-    const libro = await this.obtenerLibroPorId(libroId).toPromise();
-    if (libro) {
-      const controles = [...libro.controlesDiariosAgua, control];
-      await this.actualizarLibro(libroId, { controlesDiariosAgua: controles });
-    }
+    await updateDoc(doc(this.firestore, this.coleccion, libroId), {
+      controlesDiariosAgua: arrayUnion(soloRellenado(control)),
+    });
   }
 
   /**
    * Agrega un control de aire de piscina cubierta
    */
   async agregarControlAire(libroId: string, control: ControlAirePiscinaCubierta): Promise<void> {
-    const libro = await this.obtenerLibroPorId(libroId).toPromise();
-    if (libro) {
-      const controles = [...libro.controlesAirePiscinaCubierta, control];
-      await this.actualizarLibro(libroId, { controlesAirePiscinaCubierta: controles });
-    }
+    await updateDoc(doc(this.firestore, this.coleccion, libroId), {
+      controlesAirePiscinaCubierta: arrayUnion(soloRellenado(control)),
+    });
   }
 
   /**
    * Agrega un control periódico de agua
    */
   async agregarControlPeriodicoAgua(libroId: string, control: ControlPeriodicoAgua): Promise<void> {
-    const libro = await this.obtenerLibroPorId(libroId).toPromise();
-    if (libro) {
-      const controles = [...libro.controlesPeriodicosAgua, control];
-      await this.actualizarLibro(libroId, { controlesPeriodicosAgua: controles });
-    }
+    await updateDoc(doc(this.firestore, this.coleccion, libroId), {
+      controlesPeriodicosAgua: arrayUnion(soloRellenado(control)),
+    });
   }
 
   /**

@@ -224,11 +224,11 @@
                 <td>{{ formatearFecha(control.fecha) }}</td>
                 <td>{{ control.hora }}</td>
                 <td>{{ control.idVaso }}</td>
-                <td>{{ control.ph }}</td>
-                <td>{{ control.desinfectanteResidualLibreMgL }} mg/L</td>
-                <td>{{ control.turbidezNTU }} NTU</td>
-                <td>{{ control.temperaturaAguaC }}°C</td>
-                <td>{{ control.transparenciaCorrecta ? 'Sí' : 'No' }}</td>
+                <td>{{ medida(control.ph) }}</td>
+                <td>{{ medida(control.desinfectanteResidualLibreMgL, 'mg/L') }}</td>
+                <td>{{ medida(control.turbidezNTU, 'NTU') }}</td>
+                <td>{{ medida(control.temperaturaAguaC, '°C') }}</td>
+                <td>{{ siNo(control.transparenciaCorrecta) }}</td>
                 <td>{{ control.observaciones }}</td>
               </tr>
             </tbody>
@@ -266,10 +266,10 @@
               <tr *ngFor="let control of libro()!.controlesAirePiscinaCubierta">
                 <td>{{ formatearFecha(control.fecha) }}</td>
                 <td>{{ control.hora }}</td>
-                <td>{{ control.temperaturaAmbienteC }}°C</td>
-                <td>{{ control.humedadRelativaPorcentaje }}%</td>
-                <td>{{ control.co2Ppm }}</td>
-                <td>{{ control.cloroAmbienteMgM3 }}</td>
+                <td>{{ medida(control.temperaturaAmbienteC, '°C') }}</td>
+                <td>{{ medida(control.humedadRelativaPorcentaje, '%') }}</td>
+                <td>{{ medida(control.co2Ppm) }}</td>
+                <td>{{ medida(control.cloroAmbienteMgM3) }}</td>
                 <td>{{ control.observaciones }}</td>
               </tr>
             </tbody>
@@ -308,11 +308,11 @@
               <tr *ngFor="let control of libro()!.controlesPeriodicosAgua">
                 <td>{{ formatearFecha(control.fechaMuestreo) }}</td>
                 <td>{{ control.idVaso }}</td>
-                <td>{{ control.ph }}</td>
-                <td>{{ control.eColiUfc100ml }} UFC/100ml</td>
-                <td>{{ control.pseudomonasAeruginosaUfc100ml }} UFC/100ml</td>
-                <td>{{ control.legionellaUfcL }} UFC/L</td>
-                <td>{{ control.resultadoConforme ? 'Sí' : 'No' }}</td>
+                <td>{{ medida(control.ph) }}</td>
+                <td>{{ medida(control.eColiUfc100ml, 'UFC/100ml') }}</td>
+                <td>{{ medida(control.pseudomonasAeruginosaUfc100ml, 'UFC/100ml') }}</td>
+                <td>{{ medida(control.legionellaUfcL, 'UFC/L') }}</td>
+                <td>{{ siNo(control.resultadoConforme) }}</td>
                 <td>{{ control.laboratorio }}</td>
               </tr>
             </tbody>
@@ -642,6 +642,7 @@
         <div class="campo">
           <label>Transparencia Correcta</label>
           <select [(ngModel)]="nuevoControlDiario.transparenciaCorrecta">
+            <option [ngValue]="undefined">Sin comprobar</option>
             <option [ngValue]="true">Sí</option>
             <option [ngValue]="false">No</option>
           </select>
@@ -662,6 +663,7 @@
         <textarea [(ngModel)]="nuevoControlDiario.observaciones" rows="3"></textarea>
       </div>
     </div>
+    <div *ngIf="errorModal()" class="alerta alerta-error" role="alert">{{ errorModal() }}</div>
     <div class="modal-footer">
       <button class="btn-secundario" (click)="cerrarModalControlDiario()">Cancelar</button>
       <button class="btn-primario" (click)="guardarControlDiario()" [disabled]="guardando()">
@@ -714,6 +716,7 @@
         <textarea [(ngModel)]="nuevoControlAire.observaciones" rows="3"></textarea>
       </div>
     </div>
+    <div *ngIf="errorModal()" class="alerta alerta-error" role="alert">{{ errorModal() }}</div>
     <div class="modal-footer">
       <button class="btn-secundario" (click)="cerrarModalControlAire()">Cancelar</button>
       <button class="btn-primario" (click)="guardarControlAire()" [disabled]="guardando()">
@@ -780,6 +783,7 @@
         <div class="campo">
           <label>Resultado Conforme</label>
           <select [(ngModel)]="nuevoControlPeriodico.resultadoConforme">
+            <option [ngValue]="undefined">Pendiente</option>
             <option [ngValue]="true">Sí</option>
             <option [ngValue]="false">No</option>
           </select>
@@ -790,6 +794,7 @@
         <textarea [(ngModel)]="nuevoControlPeriodico.observaciones" rows="3"></textarea>
       </div>
     </div>
+    <div *ngIf="errorModal()" class="alerta alerta-error" role="alert">{{ errorModal() }}</div>
     <div class="modal-footer">
       <button class="btn-secundario" (click)="cerrarModalControlPeriodico()">Cancelar</button>
       <button class="btn-primario" (click)="guardarControlPeriodico()" [disabled]="guardando()">

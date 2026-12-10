@@ -4,10 +4,6 @@
     [subtitulo]="subtitulo()"
   >
     @if (rol() === 'administrador') {
-      <button type="button" class="btn" (click)="generarControlesDiarios()" [disabled]="generandoControles()">
-        <app-icon name="libro-check" [size]="18" />
-        {{ generandoControles() ? 'Generando…' : 'Controles diarios' }}
-      </button>
       <a routerLink="/piscinas" [queryParams]="{ nueva: 1 }" class="btn btn-primary">
         <app-icon name="mas" [size]="18" /> Nueva piscina
       </a>

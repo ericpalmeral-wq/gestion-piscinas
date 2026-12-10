@@ -102,7 +102,6 @@ export class HomeComponent implements OnInit {
 
   usuarioActual = signal<Usuario | null>(null);
   cargando = signal(true);
-  generandoControles = signal(false);
   hoyTexto = formatearFechaLarga(new Date());
   verano = signal(AJUSTES_POR_DEFECTO.temporadaVerano);
   temporada = computed(() => temporadaActual(this.verano()));
@@ -365,55 +364,6 @@ export class HomeComponent implements OnInit {
   }
 
   // ---------- Acciones de administrador ----------
-  async generarControlesDiarios(): Promise<void> {
-    const ok = await this.confirm.confirmar({
-      titulo: 'Generar controles diarios',
-      mensaje: 'Se añadirá un control con fecha de hoy al libro de registro de cada piscina.',
-      confirmar: 'Generar',
-    });
-    if (!ok) return;
-
-    this.generandoControles.set(true);
-    try {
-      const libros = await firstValueFrom(this.librosService.obtenerTodosLosLibros());
-      if (!libros || libros.length === 0) {
-        this.toast.aviso('No hay libros de registro', 'Abre el libro de cada piscina para crearlo.');
-        return;
-      }
-
-      const fechaStr = hoyISO();
-      let controlesAgregados = 0;
-
-      for (const libro of libros) {
-        const hora = 7 + Math.floor(Math.random() * 3);
-        const minuto = Math.floor(Math.random() * 60);
-        const control: ControlDiarioAgua = {
-          fecha: fechaStr,
-          hora: `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`,
-          idVaso: libro.piscinaId || 'vaso-principal',
-          ph: parseFloat((7.2 + Math.random() * 0.6).toFixed(1)),
-          desinfectanteResidualLibreMgL: parseFloat((0.5 + Math.random() * 1.5).toFixed(2)),
-          desinfectanteResidualCombinadoMgL: parseFloat((Math.random() * 0.6).toFixed(2)),
-          turbidezNTU: parseFloat((0.1 + Math.random() * 0.4).toFixed(2)),
-          transparenciaCorrecta: true,
-          color: 'Cristalino',
-          olor: 'Normal',
-          temperaturaAguaC: parseFloat((24 + Math.random() * 4).toFixed(1)),
-          observaciones: 'Control diario - valores dentro de parámetros normales',
-        };
-        await this.librosService.agregarControlDiarioAgua(libro.id!, control);
-        controlesAgregados++;
-      }
-
-      this.toast.ok(`${controlesAgregados} controles añadidos`, `Fecha ${formatearFecha(fechaStr)}.`);
-    } catch (error) {
-      console.error('Error al generar controles diarios:', error);
-      this.toast.error('No se pudieron generar los controles', 'Inténtalo de nuevo.');
-    } finally {
-      this.generandoControles.set(false);
-    }
-  }
-
   async cambiarEstadoPresupuesto(presupuesto: Presupuesto): Promise<void> {
     if (!presupuesto.id) return;
     const nuevoEstado: 'pendiente' | 'aceptado' = presupuesto.estado === 'pendiente' ? 'aceptado' : 'pendiente';
@@ -491,19 +441,14 @@ export class HomeComponent implements OnInit {
       const libro = await firstValueFrom(this.librosService.obtenerLibroPorPiscina(piscina.id));
       if (libro && libro.id) {
         const ahora = new Date();
+        // Solo lo que ha medido el técnico: nada de valores por defecto ni inventados.
         const control: ControlDiarioAgua = {
           fecha: hoyISO(ahora),
           hora: `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`,
           idVaso: piscina.id || 'vaso-principal',
-          ph: cambios.pHAgua ?? piscina.pHAgua ?? 7.4,
-          desinfectanteResidualLibreMgL: cambios.nivelCloro ?? piscina.nivelCloro ?? 1.0,
-          desinfectanteResidualCombinadoMgL: parseFloat((Math.random() * 0.4).toFixed(2)),
-          turbidezNTU: parseFloat((0.2 + Math.random() * 0.3).toFixed(2)),
-          transparenciaCorrecta: true,
-          color: 'Cristalino',
-          olor: 'Normal',
-          temperaturaAguaC: parseFloat((25 + Math.random() * 3).toFixed(1)),
-          observaciones: 'Control registrado por técnico',
+          ph: cambios.pHAgua,
+          desinfectanteResidualLibreMgL: cambios.nivelCloro,
+          observaciones: 'Registrado desde el inicio (solo pH y cloro libre)',
         };
         await this.librosService.agregarControlDiarioAgua(libro.id, control);
         this.toast.ok('Parámetros guardados', 'También se ha añadido el control al libro de registro.');
