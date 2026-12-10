@@ -3,7 +3,7 @@
     [titulo]="primerNombre() ? 'Hola, ' + primerNombre() : 'Inicio'"
     [subtitulo]="subtitulo()"
   >
-    @if (rol() === 'administrador') {
+    @if (rol() === 'administrador' || rol() === 'gestor') {
       <a routerLink="/piscinas" [queryParams]="{ nueva: 1 }" class="btn btn-primary">
         <app-icon name="mas" [size]="18" /> Nueva piscina
       </a>
@@ -21,7 +21,7 @@
     </div>
   } @else {
     <!-- ================= ADMINISTRADOR ================= -->
-    @if (rol() === 'administrador') {
+    @if (rol() === 'administrador' || rol() === 'gestor') {
       @if (piscinasFueraDeRango().length || piscinasLimpiezaAtrasada().length || revisionesVisibles().length) {
         <section class="section" aria-labelledby="avisos-titulo">
           <h2 id="avisos-titulo" class="sr-only">Avisos</h2>

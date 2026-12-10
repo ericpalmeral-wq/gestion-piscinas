@@ -48,6 +48,8 @@ export class NavbarComponent {
   }
 
   esAdmin = computed(() => this.usuarioActual()?.rol === 'administrador');
+  /** Administrador o gestor: ven y gestionan todo salvo usuarios y ajustes. */
+  esPersonal = computed(() => this.esAdmin() || this.usuarioActual()?.rol === 'gestor');
   nombre = computed(() => this.usuarioActual()?.nombre || 'Usuario');
   iniciales = computed(() =>
     this.nombre()
@@ -61,7 +63,7 @@ export class NavbarComponent {
 
   /** Navegación principal (escritorio: todo; móvil: primeros 4 + "Más"). */
   principal = computed<ItemNav[]>(() => {
-    if (this.esAdmin()) {
+    if (this.esPersonal()) {
       return [
         { ruta: '/', texto: 'Inicio', icono: 'inicio', exacto: true },
         { ruta: '/piscinas', texto: 'Piscinas', icono: 'piscina' },
@@ -76,7 +78,7 @@ export class NavbarComponent {
   });
 
   secundaria = computed<ItemNav[]>(() =>
-    this.esAdmin()
+    this.esPersonal()
       ? [
           { ruta: '/informes', texto: 'Informes', icono: 'informe' },
           { ruta: '/tareas-facturadas', texto: 'Tareas facturadas', icono: 'dinero' },

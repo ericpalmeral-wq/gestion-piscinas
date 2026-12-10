@@ -136,7 +136,7 @@ export class LibroDetalleComponent implements OnInit {
 
   puedeEditar(): boolean {
     const rol = this.usuarioActual()?.rol;
-    return rol === 'administrador' || rol === 'tecnico';
+    return rol === 'administrador' || rol === 'gestor' || rol === 'tecnico';
   }
 
   // ===== Descargar PDF =====

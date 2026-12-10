@@ -48,7 +48,7 @@ export class PiscinaPublicaComponent implements OnInit {
       this.cargando.set(false);
       return;
     }
-    this.piscinasService.obtenerPiscinaPorId(id).subscribe({
+    this.piscinasService.obtenerPiscinaPublica(id).subscribe({
       next: (p: any) => {
         this.piscina.set({
           ...p,

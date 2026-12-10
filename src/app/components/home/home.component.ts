@@ -292,9 +292,9 @@ export class HomeComponent implements OnInit {
     return `Revisión en ${r.dias} días`;
   }
 
-  private cargarRevisiones(): void {
+  private cargarRevisiones(piscinaIds?: string[]): void {
     // Si las reglas de Firestore aún no permiten la consulta, el aviso no se muestra.
-    this.componentesService.obtenerRevisionesPendientes(30).subscribe({
+    this.componentesService.obtenerRevisionesPendientes(30, piscinaIds).subscribe({
       next: (lista) => this.revisiones.set(lista),
       error: () => this.revisiones.set([]),
     });
@@ -306,7 +306,8 @@ export class HomeComponent implements OnInit {
 
   private cargarDatosDashboard(usuario: Usuario): void {
     const rol = usuario.rol;
-    if (rol === 'administrador' || rol === 'tecnico') this.cargarRevisiones();
+    // El técnico solo puede leer los componentes de sus piscinas: se cargan al tenerlas.
+    if (rol === 'administrador' || rol === 'gestor') this.cargarRevisiones();
 
     if (rol === 'cliente') {
       this.piscinasService.obtenerPiscinasDeCliente(usuario.uid).subscribe({
@@ -325,6 +326,7 @@ export class HomeComponent implements OnInit {
           this.piscinasDelTecnico.set(
             piscinas.sort((a, b) => compararFechas(a.ultimaLimpieza, b.ultimaLimpieza)),
           );
+          this.cargarRevisiones(piscinas.map((p) => p.id).filter(Boolean));
           this.cargando.set(false);
         },
         error: () => this.errorCarga(),

@@ -59,13 +59,18 @@ rules_version = '2';
 // Colección: administradores/{email}
 //   - El id es el email en minúsculas de cada administrador. Sin campos obligatorios.
 //   - Solo se edita desde la consola de Firebase: la app no puede escribir aquí.
-//   - Es lo que usan las reglas para saber quién es administrador (los documentos de
-//     usuarios tienen id aleatorio y las reglas no pueden buscarlos por email).
 //
-// Colección: usuarios/{id aleatorio}
-//   - email: string ≤200, nombre: string 1..120, rol, estado, uid y fechaCreacion opcionales
+// Colección: usuarios/{email en minúsculas}
+//   - email: string ≤200 (= id), nombre: string 1..120, rol, estado, fechaCreacion opcional
 //   - Cada usuario puede crear su propia ficha como cliente activo (primer inicio de sesión)
 //     y cambiar su nombre. El rol, el estado y las fichas ajenas solo los toca un administrador.
+//   - Las reglas leen aquí el rol de quien ha iniciado sesión (gestor, técnico, cliente).
+//
+// Asignaciones en piscinas: tecnicosAsignados (lista de emails) y clienteId (email).
+//
+// Colección: piscinas-publicas/{piscinaId}
+//   - Copia de nombre, ubicacion, estado, pHAgua, nivelCloro, ultimaLimpieza, fechaApertura y
+//     fechaCierre para la página pública del QR, que se lee sin sesión.
 // ===============================================================
 
 service cloud.firestore {
@@ -88,6 +93,50 @@ service cloud.firestore {
     function esAdministrador() {
       return estaAutenticado() && request.auth.token.email != null &&
         exists(/databases/$(database)/documents/administradores/$(emailPropio()));
+    }
+
+    // ---------- Roles (ficha en usuarios/{email}) ----------
+    // El rol de la ficha solo lo cambia un administrador (ver match /usuarios), así que es fiable.
+    // Una ficha inactiva no da acceso.
+    function tieneRol(rol) {
+      let ruta = /databases/$(database)/documents/usuarios/$(emailPropio());
+      return estaAutenticado() && request.auth.token.email != null && exists(ruta) &&
+        get(ruta).data.rol == rol && get(ruta).data.get('estado', 'activo') == 'activo';
+    }
+
+    function esGestor() { return tieneRol('gestor'); }
+    function esTecnico() { return tieneRol('tecnico'); }
+    function esCliente() { return tieneRol('cliente'); }
+
+    // Administrador o gestor: ven y gestionan todos los datos de las piscinas.
+    function esPersonal() { return esAdministrador() || esGestor(); }
+
+    function piscina(id) {
+      return get(/databases/$(database)/documents/piscinas/$(id)).data;
+    }
+
+    function esTecnicoDe(p) {
+      return esTecnico() && emailPropio() in p.get('tecnicosAsignados', []);
+    }
+
+    function esClienteDe(p) {
+      return esCliente() && p.get('clienteId', '') == emailPropio();
+    }
+
+    // Para lo que cuelga de una piscina (tareas, informes, presupuestos, libros, componentes).
+    function puedeVerPiscina(id) {
+      return esPersonal() || (id is string && id != '' &&
+        exists(/databases/$(database)/documents/piscinas/$(id)) &&
+        (esTecnicoDe(piscina(id)) || esClienteDe(piscina(id))));
+    }
+
+    function esTecnicoDePiscina(id) {
+      return id is string && id != '' &&
+        exists(/databases/$(database)/documents/piscinas/$(id)) && esTecnicoDe(piscina(id));
+    }
+
+    function cambiaSolo(campos) {
+      return datos().diff(resource.data).affectedKeys().hasOnly(campos);
     }
 
     function textoOpcional(campo, max) {
@@ -229,20 +278,22 @@ service cloud.firestore {
     }
 
     // ---------- Usuarios y administradores ----------
+    // Cada ficha es usuarios/{email en minúsculas}.
     match /usuarios/{userId} {
-      // La app busca la ficha por email al iniciar sesión y lista técnicos.
-      allow read: if estaAutenticado();
+      // Personal: todas. Cada uno, la suya. Todos, las de técnicos (para ver quién lleva su piscina).
+      allow read: if esPersonal() ||
+        (estaAutenticado() && userId == emailPropio()) ||
+        (estaAutenticado() && resource.data.rol == 'tecnico');
       // Primer inicio de sesión: cada uno crea solo su ficha, como cliente activo.
       // El administrador da de alta a cualquiera con cualquier rol.
-      allow create: if esUsuarioNuevoValido() && (
+      allow create: if esUsuarioNuevoValido() && userId == datos().email && (
         esAdministrador() ||
-        (estaAutenticado() && datos().email == emailPropio() &&
+        (estaAutenticado() && userId == emailPropio() &&
          datos().rol == 'cliente' && datos().estado == 'activo'));
       // Cada uno cambia su nombre; rol, estado y fichas ajenas, solo el administrador.
       allow update: if
         (esAdministrador() && sonCambiosDeUsuarioValidos(['nombre', 'rol', 'estado'])) ||
-        (estaAutenticado() && resource.data.email == emailPropio() &&
-         sonCambiosDeUsuarioValidos(['nombre']));
+        (estaAutenticado() && userId == emailPropio() && sonCambiosDeUsuarioValidos(['nombre']));
       allow delete: if esAdministrador();
     }
 
@@ -252,65 +303,103 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // ---------- Colecciones existentes (sin cambios) ----------
-
+    // ---------- Piscinas ----------
+    // Personal: todas. Técnico: las que tiene asignadas (lectura y lecturas/limpieza).
+    // Cliente: la suya, solo lectura. La app consulta con el filtro equivalente
+    // (array-contains del email o clienteId == email): las reglas no filtran.
     match /piscinas/{piscinaId} {
-      allow read, write: if estaAutenticado();
+      allow read: if esPersonal() || esTecnicoDe(resource.data) || esClienteDe(resource.data);
+      allow create, delete: if esPersonal();
+      allow update: if esPersonal() ||
+        (esTecnicoDe(resource.data) && cambiaSolo(['nivelCloro', 'pHAgua', 'ultimaLimpieza']));
 
       // Equipos de la piscina (filtro, bomba, clorador…)
       match /componentes/{componenteId} {
-        allow read: if estaAutenticado();
-        allow create: if estaAutenticado() && esComponenteValido(piscinaId) &&
+        allow read: if puedeVerPiscina(piscinaId);
+        allow create: if (esPersonal() || esTecnicoDePiscina(piscinaId)) && esComponenteValido(piscinaId) &&
           exists(/databases/$(database)/documents/piscinas/$(piscinaId));
-        allow update: if estaAutenticado() && esComponenteValido(piscinaId) &&
+        allow update: if (esPersonal() || esTecnicoDePiscina(piscinaId)) && esComponenteValido(piscinaId) &&
           datos().fechaCreacion == resource.data.fechaCreacion;
-        allow delete: if estaAutenticado();
+        allow delete: if esPersonal();
 
         // Historial de intervenciones: no se editan, solo se crean o borran
         match /intervenciones/{intervencionId} {
-          allow read, delete: if estaAutenticado();
-          allow create: if estaAutenticado() && esIntervencionValida();
+          allow read: if puedeVerPiscina(piscinaId);
+          allow create: if (esPersonal() || esTecnicoDePiscina(piscinaId)) && esIntervencionValida();
+          allow delete: if esPersonal();
         }
       }
     }
 
-    // Consulta de grupo collectionGroup('componentes') para los avisos de revisión
+    // Consulta de grupo collectionGroup('componentes') para los avisos de revisión.
+    // Solo el personal; el técnico consulta piscina por piscina.
     match /{path=**}/componentes/{componenteId} {
-      allow read: if estaAutenticado();
+      allow read: if esPersonal();
     }
 
+    // Copia pública para la página del QR: solo lo que se enseña, legible sin sesión.
+    match /piscinas-publicas/{piscinaId} {
+      allow read: if true;
+      allow create, update: if datos().keys().hasOnly(['nombre', 'ubicacion', 'estado', 'pHAgua',
+          'nivelCloro', 'ultimaLimpieza', 'fechaApertura', 'fechaCierre']) && (
+        esPersonal() ||
+        (request.method == 'update' && esTecnicoDePiscina(piscinaId) &&
+         cambiaSolo(['nivelCloro', 'pHAgua', 'ultimaLimpieza'])));
+      allow delete: if esPersonal();
+    }
+
+    // ---------- Lo que cuelga de una piscina ----------
     match /informes/{informeId} {
-      allow read, write: if estaAutenticado();
+      allow read: if puedeVerPiscina(resource.data.get('piscinaId', ''));
+      allow write: if esPersonal();
     }
 
     match /presupuestos/{presupuestoId} {
-      allow read, write: if estaAutenticado();
+      allow read: if puedeVerPiscina(resource.data.get('piscinaId', ''));
+      allow create, delete: if esPersonal();
+      // El cliente solo puede aceptar un presupuesto pendiente de su piscina.
+      allow update: if esPersonal() || (
+        resource.data.get('piscinaId', '') != '' &&
+        esClienteDe(piscina(resource.data.piscinaId)) && cambiaSolo(['estado']) &&
+        resource.data.estado == 'pendiente' && datos().estado == 'aceptado');
     }
 
     match /tareas/{tareaId} {
-      allow read, write: if estaAutenticado();
+      allow read: if puedeVerPiscina(resource.data.get('piscinaId', ''));
+      allow create: if esPersonal() ||
+        (esTecnicoDePiscina(datos().get('piscinaId', '')) && datos().estado == 'pendiente');
+      // El técnico avanza el estado y escribe la resolución; facturar es cosa del personal.
+      allow update: if esPersonal() || (
+        esTecnicoDePiscina(resource.data.get('piscinaId', '')) &&
+        cambiaSolo(['estado', 'resolucion', 'fechaVencimiento']) &&
+        datos().estado in ['pendiente', 'en progreso', 'completada'] && resource.data.estado != 'facturado');
+      allow delete: if esPersonal();
     }
 
     match /libros/{libroId} {
-      allow read, write: if estaAutenticado();
+      allow read: if puedeVerPiscina(resource.data.get('piscinaId', ''));
+      allow create: if esPersonal() || esTecnicoDePiscina(datos().get('piscinaId', ''));
+      allow update: if esPersonal() || (
+        esTecnicoDePiscina(resource.data.get('piscinaId', '')) && datos().piscinaId == resource.data.piscinaId);
+      allow delete: if esPersonal();
     }
 
     // Presupuestos de mantenimiento con cuota mensual (número y fecha de creación inmutables)
-    // Solo administradores: llevan datos personales de los clientes.
+    // Solo personal (administrador o gestor): llevan datos personales de los clientes.
     match /presupuestos-mantenimiento/{presupuestoId} {
-      allow read, delete: if esAdministrador();
-      allow create: if esAdministrador() && esPresupuestoMantenimientoValido();
-      allow update: if esAdministrador() && esPresupuestoMantenimientoValido() &&
+      allow read, delete: if esPersonal();
+      allow create: if esPersonal() && esPresupuestoMantenimientoValido();
+      allow update: if esPersonal() && esPresupuestoMantenimientoValido() &&
         datos().numero == resource.data.numero &&
         datos().get('fechaCreacion', null) == resource.data.get('fechaCreacion', null);
     }
 
     // Contador anual de números de presupuesto de mantenimiento (PM-AAAA-NNN)
     match /contadores/{contadorId} {
-      allow read: if esAdministrador() && contadorId.matches('^presupuestos-mantenimiento-\\d{4}$');
-      allow create: if esAdministrador() && contadorId.matches('^presupuestos-mantenimiento-\\d{4}$') &&
+      allow read: if esPersonal() && contadorId.matches('^presupuestos-mantenimiento-\\d{4}$');
+      allow create: if esPersonal() && contadorId.matches('^presupuestos-mantenimiento-\\d{4}$') &&
         datos().keys().hasOnly(['ultimo']) && datos().ultimo is int && datos().ultimo >= 1;
-      allow update: if esAdministrador() && datos().keys().hasOnly(['ultimo']) &&
+      allow update: if esPersonal() && datos().keys().hasOnly(['ultimo']) &&
         datos().ultimo == resource.data.ultimo + 1;
     }
 
@@ -323,8 +412,8 @@ service cloud.firestore {
 
     // Plantillas de presupuestos de mantenimiento
     match /plantillas-mantenimiento/{plantillaId} {
-      allow read, delete: if esAdministrador();
-      allow create, update: if esAdministrador() && esPlantillaValida();
+      allow read, delete: if esPersonal();
+      allow create, update: if esPersonal() && esPlantillaValida();
     }
   }
 }

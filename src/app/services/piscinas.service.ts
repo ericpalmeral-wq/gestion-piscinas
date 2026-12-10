@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, getDocs, addDoc, deleteDoc, doc, updateDoc, getDoc } from '@angular/fire/firestore';
+import {
+  Firestore, collection, getDocs, addDoc, deleteDoc, doc, updateDoc, getDoc, query, where, writeBatch,
+} from '@angular/fire/firestore';
 import { Observable, from } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Piscina } from '../models/piscina';
@@ -8,6 +10,15 @@ function sinUndefined(obj: Record<string, any>): Record<string, any> {
   return Object.fromEntries(
     Object.entries(obj).filter(([, v]) => v !== undefined)
   );
+}
+
+/** Lo único que muestra la página pública del QR. Se copia en piscinas-publicas/{id}. */
+export const CAMPOS_PUBLICOS = [
+  'nombre', 'ubicacion', 'estado', 'pHAgua', 'nivelCloro', 'ultimaLimpieza', 'fechaApertura', 'fechaCierre',
+] as const;
+
+function soloPublico(datos: Record<string, any>): Record<string, any> {
+  return Object.fromEntries(Object.entries(datos).filter(([k]) => (CAMPOS_PUBLICOS as readonly string[]).includes(k)));
 }
 @Injectable({
   providedIn: 'root'
@@ -30,29 +41,33 @@ export class PiscinasService {
       })
     );
   }
-  /**
-   * Obtiene las piscinas asignadas a un técnico específico
-   */
-  obtenerPiscinasAsignadasATecnico(tecnicoUid: string): Observable<any[]> {
-    return this.obtenerPiscinas().pipe(
-      map((piscinas) => {
-        return piscinas.filter((piscina) => {
-          const tecnicosAsignados = piscina.tecnicosAsignados || [];
-          return tecnicosAsignados.includes(tecnicoUid);
-        });
-      })
+  // El técnico y el cliente consultan solo lo suyo: las reglas de Firestore no dejan
+  // leer piscinas ajenas, así que una consulta de todas fallaría entera.
+  private consultar(...filtros: Parameters<typeof where>[]): Observable<any[]> {
+    const q = query(collection(this.firestore, this.coleccion), ...filtros.map(f => where(...f)));
+    return from(getDocs(q)).pipe(map(s => s.docs.map(d => ({ id: d.id, ...d.data() }))));
+  }
+
+  /** Piscinas asignadas a un técnico (su email). */
+  obtenerPiscinasAsignadasATecnico(tecnicoEmail: string): Observable<any[]> {
+    return this.consultar(['tecnicosAsignados', 'array-contains', tecnicoEmail]);
+  }
+
+  /** Piscinas de un cliente (su email). */
+  obtenerPiscinasDeCliente(clienteEmail: string): Observable<any[]> {
+    return this.consultar(['clienteId', '==', clienteEmail]);
+  }
+
+  /** Datos de la página pública (sin sesión): solo los campos de piscinas-publicas. */
+  obtenerPiscinaPublica(id: string): Observable<any> {
+    return from(getDoc(doc(this.firestore, 'piscinas-publicas', id))).pipe(
+      map(d => {
+        if (!d.exists()) throw new Error('Piscina no encontrada');
+        return { id: d.id, ...d.data() };
+      }),
     );
   }
-  /**
-   * Obtiene las piscinas asignadas a un cliente específico
-   */
-  obtenerPiscinasDeCliente(clienteId: string): Observable<any[]> {
-    return this.obtenerPiscinas().pipe(
-      map((piscinas) => {
-        return piscinas.filter((piscina) => piscina.clienteId === clienteId);
-      })
-    );
-  }
+
   /**
    * Obtiene una piscina por ID
    */
@@ -77,14 +92,18 @@ export class PiscinasService {
    */
   async agregarPiscina(piscina: Piscina): Promise<string> {
     try {
-      const ref = collection(this.firestore, this.coleccion);
-      const docRef = await addDoc(ref, sinUndefined({
+      const docRef = doc(collection(this.firestore, this.coleccion));
+      const datos = sinUndefined({
         ...piscina,
         fechaCreacion: piscina.fechaCreacion instanceof Date ? piscina.fechaCreacion.toISOString() : piscina.fechaCreacion,
         ultimaLimpieza: piscina.ultimaLimpieza instanceof Date ? piscina.ultimaLimpieza.toISOString() : piscina.ultimaLimpieza,
         fechaApertura: piscina.fechaApertura instanceof Date ? piscina.fechaApertura.toISOString() : (piscina.fechaApertura ?? null),
         fechaCierre: piscina.fechaCierre instanceof Date ? piscina.fechaCierre.toISOString() : (piscina.fechaCierre ?? null)
-      }));
+      });
+      const lote = writeBatch(this.firestore);
+      lote.set(docRef, datos);
+      lote.set(doc(this.firestore, 'piscinas-publicas', docRef.id), soloPublico(datos));
+      await lote.commit();
       return docRef.id;
     } catch (error) {
       console.error('Error al agregar piscina:', error);
@@ -100,13 +119,21 @@ export class PiscinasService {
       // Solo se tocan las fechas que vienen en el cambio: una actualización parcial
       // (p. ej. solo cloro y pH) no debe borrar las fechas de apertura/cierre.
       const aTexto = (v: unknown) => (v instanceof Date ? v.toISOString() : (v ?? null));
-      await updateDoc(docRef, sinUndefined({
-        ...piscina,
+      const { id: _id, ...resto } = piscina as Partial<Piscina> & { id?: string };
+      const datos = sinUndefined({
+        ...resto,
         ...(piscina.fechaCreacion instanceof Date && { fechaCreacion: piscina.fechaCreacion.toISOString() }),
         ...(piscina.ultimaLimpieza instanceof Date && { ultimaLimpieza: piscina.ultimaLimpieza.toISOString() }),
         ...('fechaApertura' in piscina && { fechaApertura: aTexto(piscina.fechaApertura) }),
         ...('fechaCierre' in piscina && { fechaCierre: aTexto(piscina.fechaCierre) }),
-      }));
+      });
+      const lote = writeBatch(this.firestore);
+      lote.update(docRef, datos);
+      const publico = soloPublico(datos);
+      if (Object.keys(publico).length) {
+        lote.set(doc(this.firestore, 'piscinas-publicas', id), publico, { merge: true });
+      }
+      await lote.commit();
     } catch (error) {
       console.error('Error al actualizar piscina:', error);
       throw error;
@@ -163,8 +190,10 @@ export class PiscinasService {
         await Promise.all(intervenciones.docs.map((i) => deleteDoc(i.ref)));
         await deleteDoc(c.ref);
       }
-      const docRef = doc(this.firestore, this.coleccion, id);
-      await deleteDoc(docRef);
+      const lote = writeBatch(this.firestore);
+      lote.delete(doc(this.firestore, this.coleccion, id));
+      lote.delete(doc(this.firestore, 'piscinas-publicas', id));
+      await lote.commit();
     } catch (error) {
       console.error('Error al eliminar piscina:', error);
       throw error;

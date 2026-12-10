@@ -127,10 +127,17 @@ export class ComponentesService {
    * Revisiones vencidas o que vencen en los próximos `dias` días, en todas las piscinas.
    * Se filtra en el cliente para no necesitar un índice de grupo de colecciones.
    */
-  obtenerRevisionesPendientes(dias = 30): Observable<RevisionPendiente[]> {
-    return from(getDocs(collectionGroup(this.firestore, 'componentes'))).pipe(
-      map(snap => {
-        return snap.docs
+  /**
+   * Revisiones vencidas o próximas. Sin piscinaIds lee todos los componentes (solo personal
+   * interno); con piscinaIds, solo los de esas piscinas (el técnico no puede leer los ajenos).
+   */
+  obtenerRevisionesPendientes(dias = 30, piscinaIds?: string[]): Observable<RevisionPendiente[]> {
+    const lecturas = piscinaIds
+      ? Promise.all(piscinaIds.map(id => getDocs(this.ruta(id)))).then(r => r.flatMap(s => s.docs))
+      : getDocs(collectionGroup(this.firestore, 'componentes')).then(s => s.docs);
+    return from(lecturas).pipe(
+      map(docs => {
+        return docs
           .map(d => normalizarComponente(d.id, d.ref.parent.parent?.id ?? '', d.data()))
           .filter(c => c.estado !== 'sustituido' && !!c.proximaRevision)
           .map(c => ({ componente: c, dias: -(diasDesde(c.proximaRevision) ?? 0) }))

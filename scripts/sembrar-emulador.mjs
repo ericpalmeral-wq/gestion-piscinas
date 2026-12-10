@@ -65,10 +65,11 @@ async function crearCuenta(email, nombre) {
 // ---------- datos ----------
 
 const USUARIOS = [
-  { id: 'u-admin', email: 'admin@gestipool.test', nombre: 'Eric Administrador', rol: 'administrador' },
-  { id: 'u-tecnico', email: 'tecnico@gestipool.test', nombre: 'Laura Técnica', rol: 'tecnico' },
-  { id: 'u-tecnico2', email: 'tecnico2@gestipool.test', nombre: 'Marcos Ruiz', rol: 'tecnico' },
-  { id: 'u-cliente', email: 'cliente@gestipool.test', nombre: 'Ana Martínez', rol: 'cliente' },
+  { id: 'admin@gestipool.test', email: 'admin@gestipool.test', nombre: 'Eric Administrador', rol: 'administrador' },
+  { id: 'tecnico@gestipool.test', email: 'tecnico@gestipool.test', nombre: 'Laura Técnica', rol: 'tecnico' },
+  { id: 'tecnico2@gestipool.test', email: 'tecnico2@gestipool.test', nombre: 'Marcos Ruiz', rol: 'tecnico' },
+  { id: 'cliente@gestipool.test', email: 'cliente@gestipool.test', nombre: 'Ana Martínez', rol: 'cliente' },
+  { id: 'gestor@gestipool.test', email: 'gestor@gestipool.test', nombre: 'Pablo Gestor', rol: 'gestor' },
 ];
 
 const PISCINAS = [
@@ -77,7 +78,7 @@ const PISCINAS = [
     estado: 'abierta', capacidadLitros: 180000, profundidadMaxima: 2.2, nivelCloro: 1.2, pHAgua: 7.4,
     horasFiltracion: 8, consumoSemanal: 12, algibonL: 5, bajaPHL: 3, cif: 'H03123456', cuota: 220,
     frecuenciaVerano: '2-semana', frecuenciaInvierno: '2-mes', ultimaLimpieza: iso(-2),
-    tecnicosAsignados: ['u-tecnico'], clienteNombre: 'Comunidad de Propietarios Los Pinos',
+    tecnicosAsignados: ['tecnico@gestipool.test'], clienteNombre: 'Comunidad de Propietarios Los Pinos',
     observaciones: 'Llave del cuarto de máquinas en conserjería.',
   },
   {
@@ -85,7 +86,7 @@ const PISCINAS = [
     estado: 'abierta', capacidadLitros: 45000, profundidadMaxima: 1.6, nivelCloro: 0.3, pHAgua: 8.1,
     horasFiltracion: 6, consumoSemanal: 4, algibonL: 1, bajaPHL: 2, cif: '48123456Z', cuota: 95,
     frecuenciaVerano: '1-semana', frecuenciaInvierno: '1-mes', ultimaLimpieza: iso(-9),
-    tecnicosAsignados: ['u-tecnico'], clienteId: 'u-cliente', clienteNombre: 'Ana Martínez',
+    tecnicosAsignados: ['tecnico@gestipool.test'], clienteId: 'cliente@gestipool.test', clienteNombre: 'Ana Martínez',
   },
   {
     id: 'p-residencial', nombre: 'Residencial Mediterráneo — Piscina grande de adultos con zona de hidromasaje',
@@ -93,14 +94,14 @@ const PISCINAS = [
     estado: 'abierta', capacidadLitros: 420000, profundidadMaxima: 2.8, nivelCloro: 3.6, pHAgua: 7.0,
     horasFiltracion: 12, consumoSemanal: 30, algibonL: 10, bajaPHL: 6, cif: 'H03999888', cuota: 480,
     frecuenciaVerano: '2-semana', frecuenciaInvierno: '1-semana', ultimaLimpieza: iso(-1),
-    tecnicosAsignados: ['u-tecnico', 'u-tecnico2'], clienteNombre: 'Residencial Mediterráneo',
+    tecnicosAsignados: ['tecnico@gestipool.test', 'tecnico2@gestipool.test'], clienteNombre: 'Residencial Mediterráneo',
   },
   {
     id: 'p-hotel', nombre: 'Hotel Albufereta', ubicacion: 'Albufereta 30, Alicante', tipo: 'comunidad',
     estado: 'cerrada', capacidadLitros: 250000, profundidadMaxima: 2, nivelCloro: 0, pHAgua: 7.2,
     horasFiltracion: 4, consumoSemanal: 0, cif: 'B03111222', cuota: 300,
     frecuenciaVerano: '2-semana', frecuenciaInvierno: '2-mes', ultimaLimpieza: iso(-40),
-    fechaCierre: iso(-60), tecnicosAsignados: ['u-tecnico2'],
+    fechaCierre: iso(-60), tecnicosAsignados: ['tecnico2@gestipool.test'],
   },
   {
     id: 'p-garcia', nombre: 'Casa García', ubicacion: 'Mutxamel', tipo: 'privada',
@@ -111,7 +112,7 @@ const PISCINAS = [
 
 const COMPONENTES = [
   ['p-pinos', 'c-filtro', { tipo: 'filtro', nombre: 'Filtro de arena', marca: 'AstralPool', modelo: 'Aster 750', estado: 'ok', fechaInstalacion: dia(-900), proximaRevision: dia(12), ultimaIntervencion: dia(-30) },
-    [{ id: 'i1', fecha: dia(-30), tipo: 'limpieza', descripcion: 'Contralavado y cambio de juntas de la válvula selectora.', tecnicoId: 'u-tecnico', tecnicoNombre: 'Laura Técnica', coste: 35, estadoResultante: 'ok' }]],
+    [{ id: 'i1', fecha: dia(-30), tipo: 'limpieza', descripcion: 'Contralavado y cambio de juntas de la válvula selectora.', tecnicoId: 'tecnico@gestipool.test', tecnicoNombre: 'Laura Técnica', coste: 35, estadoResultante: 'ok' }]],
   ['p-pinos', 'c-bomba', { tipo: 'bomba', nombre: 'Bomba de filtración', marca: 'Espa', modelo: 'Silen S 150', numeroSerie: 'ES-88231', estado: 'revisar', fechaInstalacion: dia(-1500), garantiaHasta: dia(-400), proximaRevision: dia(-5), notas: 'Hace ruido al arrancar.' },
     [{ id: 'i1', fecha: dia(-60), tipo: 'revision', descripcion: 'Ruido en rodamientos. Vigilar.', tecnicoNombre: 'Laura Técnica', estadoResultante: 'revisar' }]],
   ['p-martinez', 'c-clorador', { tipo: 'clorador', nombre: 'Clorador salino', marca: 'Zodiac', modelo: 'Ei2 18', estado: 'averiado', proximaRevision: dia(2), notas: 'Célula sin producción.' }, []],
@@ -165,7 +166,8 @@ async function main() {
   console.log('Usuarios…');
   for (const u of USUARIOS) {
     await crearCuenta(u.email, u.nombre);
-    await escribir(`usuarios/${u.id}`, { uid: u.id, email: u.email, nombre: u.nombre, rol: u.rol, estado: 'activo', fechaCreacion: iso(-300) });
+    // La ficha se guarda con el email como id (las reglas leen ahí el rol).
+    await escribir(`usuarios/${u.email}`, { email: u.email, nombre: u.nombre, rol: u.rol, estado: 'activo', fechaCreacion: iso(-300) });
     // Las reglas reconocen a los administradores por esta lista, no por el rol de usuarios.
     if (u.rol === 'administrador') await escribir(`administradores/${u.email}`, { nombre: u.nombre });
   }
@@ -177,7 +179,12 @@ async function main() {
   });
 
   console.log('Piscinas y componentes…');
-  for (const { id, ...p } of PISCINAS) await escribir(`piscinas/${id}`, p);
+  const PUBLICOS = ['nombre', 'ubicacion', 'estado', 'pHAgua', 'nivelCloro', 'ultimaLimpieza', 'fechaApertura', 'fechaCierre'];
+  for (const { id, ...p } of PISCINAS) {
+    await escribir(`piscinas/${id}`, p);
+    // Copia para la página pública del QR (se lee sin sesión).
+    await escribir(`piscinas-publicas/${id}`, Object.fromEntries(Object.entries(p).filter(([k]) => PUBLICOS.includes(k))));
+  }
   for (const [pid, cid, c, intervenciones] of COMPONENTES) {
     await escribir(`piscinas/${pid}/componentes/${cid}`, { piscinaId: pid, ...c, fechaCreacion: iso(-100), fechaActualizacion: iso(-10) });
     for (const { id, ...i } of intervenciones) await escribir(`piscinas/${pid}/componentes/${cid}/intervenciones/${id}`, i);

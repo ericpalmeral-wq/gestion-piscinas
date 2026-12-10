@@ -54,7 +54,7 @@ export const routes: Routes = [
   {
     path: 'piscinas',
     component: ListaPiscinasComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'usuarios',
@@ -64,57 +64,57 @@ export const routes: Routes = [
   {
     path: 'informes',
     component: InformesComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'informes/:id',
     component: InformeDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'presupuestos',
     component: PresupuestosComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'presupuestos/mantenimiento/:id',
     component: PresupuestoMantenimientoDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'presupuestos/plantillas/:id',
     component: FormularioMantenimientoComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'presupuestos/:id',
     component: PresupuestoDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'tareas',
     component: TareasComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'tareas-facturadas',
     component: ListaTareasFacturadasComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'tareas/:id',
     component: TareaDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'libros',
     component: LibrosComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
   },
   {
     path: 'libros/:piscinaId',
     component: LibroDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'tecnico', 'cliente')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor', 'tecnico', 'cliente')]
   },
   {
     path: 'ajustes',

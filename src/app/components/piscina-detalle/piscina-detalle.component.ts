@@ -122,9 +122,10 @@ export class PiscinaDetalleComponent implements OnInit {
   // ---------- Permisos ----------
 
   rol = computed(() => this.usuarioActual()?.rol ?? 'invitado');
-  esAdmin = computed(() => this.rol() === 'administrador');
+  /** Administrador o gestor (el gestor puede lo mismo salvo usuarios y ajustes). */
+  esAdmin = computed(() => this.rol() === 'administrador' || this.rol() === 'gestor');
   esCliente = computed(() => this.rol() === 'cliente');
-  esInterno = computed(() => this.rol() === 'administrador' || this.rol() === 'tecnico');
+  esInterno = computed(() => this.esAdmin() || this.rol() === 'tecnico');
   /** Admin y técnicos gestionan componentes; el cliente solo los ve. */
   puedeGestionarComponentes = computed(() => this.esInterno());
 
@@ -139,7 +140,7 @@ export class PiscinaDetalleComponent implements OnInit {
       { id: 'resumen', etiqueta: 'Resumen' },
       { id: 'componentes', etiqueta: 'Componentes' },
     ];
-    if (rol === 'administrador' || rol === 'tecnico') {
+    if (rol === 'administrador' || rol === 'gestor' || rol === 'tecnico') {
       visibles.push({ id: 'tareas', etiqueta: 'Tareas', contador: this.tareasAbiertas().length || undefined });
     }
     if (rol !== 'tecnico') {
@@ -253,8 +254,8 @@ export class PiscinaDetalleComponent implements OnInit {
   }
 
   cargarTecnicos(): void {
-    this.usuariosService.obtenerUsuarios().subscribe({
-      next: usuarios => this.tecnicos.set(usuarios.filter(u => u.rol === 'tecnico')),
+    this.usuariosService.obtenerTecnicos().subscribe({
+      next: tecnicos => this.tecnicos.set(tecnicos),
       error: () => {},
     });
   }
