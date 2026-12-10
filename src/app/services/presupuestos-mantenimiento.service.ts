@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import {
-  Firestore, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, updateDoc, writeBatch,
+  Firestore, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, runTransaction, updateDoc, writeBatch,
 } from '@angular/fire/firestore';
 import { Observable, from, map } from 'rxjs';
 import {
@@ -10,6 +10,7 @@ import { PlantillaMantenimiento, TEXTOS_VACIOS } from '../models/plantilla-mante
 
 const COL_PRESUPUESTOS = 'presupuestos-mantenimiento';
 const COL_PLANTILLAS = 'plantillas-mantenimiento';
+const COL_CONTADORES = 'contadores';
 const OPCIONALES_PM = ['plantillaId', 'plantillaNombre', 'piscinaId', 'piscinaNombre', 'frecuenciaVerano', 'frecuenciaInvierno'];
 
 /** Quita claves undefined (Firestore no las admite) de forma recursiva en objetos planos. */
@@ -63,25 +64,44 @@ export class PresupuestosMantenimientoService {
     );
   }
 
-  /** Siguiente número correlativo del año: PM-2026-001, PM-2026-002… */
-  async siguienteNumero(anio = new Date().getFullYear()): Promise<string> {
-    const prefijo = `PM-${anio}-`;
+  /** Mayor número ya usado en el año, para arrancar el contador si aún no existe. */
+  private async mayorNumeroExistente(prefijo: string): Promise<number> {
     const snap = await getDocs(collection(this.firestore, COL_PRESUPUESTOS));
-    const max = snap.docs
+    return snap.docs
       .map(d => String(d.get('numero') ?? ''))
       .filter(n => n.startsWith(prefijo))
       .map(n => parseInt(n.slice(prefijo.length), 10))
       .filter(n => !isNaN(n))
       .reduce((a, b) => Math.max(a, b), 0);
-    return prefijo + String(max + 1).padStart(3, '0');
   }
 
+  /**
+   * Crea el presupuesto con el siguiente número del año (PM-2026-001, PM-2026-002…).
+   * El número sale de contadores/presupuestos-mantenimiento-AAAA, que se incrementa en la
+   * misma transacción que crea el presupuesto: dos altas a la vez no pueden repetir número
+   * y borrar el último no libera el suyo.
+   */
   async crearPresupuesto(p: Omit<PresupuestoMantenimiento, 'id' | 'numero'>): Promise<PresupuestoMantenimiento> {
     const ahora = new Date().toISOString();
-    const numero = await this.siguienteNumero(new Date(p.fecha || ahora).getFullYear());
-    const datos = limpiar({ ...p, numero, fechaCreacion: ahora, fechaActualizacion: ahora });
-    const ref = await addDoc(collection(this.firestore, COL_PRESUPUESTOS), datos);
-    return { ...datos, id: ref.id };
+    const anio = new Date(p.fecha || ahora).getFullYear();
+    const prefijo = `PM-${anio}-`;
+    const refContador = doc(this.firestore, COL_CONTADORES, `presupuestos-mantenimiento-${anio}`);
+    const refNuevo = doc(collection(this.firestore, COL_PRESUPUESTOS));
+    // Solo hace falta si el contador del año aún no existe (presupuestos creados antes de tenerlo).
+    const existentes = (await getDoc(refContador)).exists() ? 0 : await this.mayorNumeroExistente(prefijo);
+
+    const datos = await runTransaction(this.firestore, async tx => {
+      const contador = await tx.get(refContador);
+      const ultimo = contador.exists() ? Number(contador.get('ultimo')) || 0 : existentes;
+      const siguiente = ultimo + 1;
+      const datos = limpiar({
+        ...p, numero: prefijo + String(siguiente).padStart(3, '0'), fechaCreacion: ahora, fechaActualizacion: ahora,
+      });
+      tx.set(refContador, { ultimo: siguiente });
+      tx.set(refNuevo, datos);
+      return datos;
+    });
+    return { ...datos, id: refNuevo.id };
   }
 
   actualizarPresupuesto(id: string, cambios: Partial<PresupuestoMantenimiento>): Promise<void> {

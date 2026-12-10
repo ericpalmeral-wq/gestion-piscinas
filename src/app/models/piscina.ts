@@ -27,8 +27,9 @@ export interface Piscina {
   ultimaLimpieza: Date;
   fechaApertura?: Date | null;
   fechaCierre?: Date | null;
-  nivelCloro: number;
-  pHAgua: number;
+  /** Sin lectura: undefined (no 0, que se vería como «fuera de rango»). */
+  nivelCloro?: number;
+  pHAgua?: number;
   horasFiltracion: number;
   consumoSemanal: number;
   algibonL?: number;
@@ -60,8 +61,9 @@ export class PiscinaData implements Piscina {
   ultimaLimpieza: Date;
   fechaApertura?: Date | null;
   fechaCierre?: Date | null;
-  nivelCloro: number;
-  pHAgua: number;
+  /** Sin lectura: undefined (no 0, que se vería como «fuera de rango»). */
+  nivelCloro?: number;
+  pHAgua?: number;
   horasFiltracion: number;
   consumoSemanal: number;
   algibonL?: number;
@@ -108,11 +110,8 @@ export class PiscinaData implements Piscina {
    * Verifica si la piscina necesita mantenimiento
    */
   necesitaMantenimiento(): boolean {
-    return (
-      this.nivelCloro < 0.5 ||
-      this.nivelCloro > 3.0 ||
-      this.pHAgua < 7.2 ||
-      this.pHAgua > 7.8
-    );
+    // Una lectura que falta no cuenta como mala (mismo criterio que utils/piscina-estado.ts).
+    const fuera = (v: number | undefined, min: number, max: number) => v !== undefined && (v < min || v > max);
+    return fuera(this.nivelCloro, 0.5, 3.0) || fuera(this.pHAgua, 7.2, 7.8);
   }
 }

@@ -52,6 +52,10 @@ rules_version = '2';
 //   - frecuenciaVerano, frecuenciaInvierno: '1-semana'|'2-semana'|'2-mes'|'1-mes' (opcional)
 //   - fechaCreacion (inmutable), fechaActualizacion: string ISO (opcional)
 //
+// Colección: contadores/presupuestos-mantenimiento-{AAAA}
+//   - ultimo: int ≥1, último número de presupuesto de mantenimiento usado ese año.
+//   - Solo sube de uno en uno; se incrementa en la misma transacción que crea el presupuesto.
+//
 // Colección: administradores/{email}
 //   - El id es el email en minúsculas de cada administrador. Sin campos obligatorios.
 //   - Solo se edita desde la consola de Firebase: la app no puede escribir aquí.
@@ -299,6 +303,15 @@ service cloud.firestore {
       allow update: if esAdministrador() && esPresupuestoMantenimientoValido() &&
         datos().numero == resource.data.numero &&
         datos().get('fechaCreacion', null) == resource.data.get('fechaCreacion', null);
+    }
+
+    // Contador anual de números de presupuesto de mantenimiento (PM-AAAA-NNN)
+    match /contadores/{contadorId} {
+      allow read: if esAdministrador() && contadorId.matches('^presupuestos-mantenimiento-\\d{4}$');
+      allow create: if esAdministrador() && contadorId.matches('^presupuestos-mantenimiento-\\d{4}$') &&
+        datos().keys().hasOnly(['ultimo']) && datos().ultimo is int && datos().ultimo >= 1;
+      allow update: if esAdministrador() && datos().keys().hasOnly(['ultimo']) &&
+        datos().ultimo == resource.data.ultimo + 1;
     }
 
     // Ajustes de la aplicación (configuracion/global): IVA, temporada, empresa.

@@ -14,7 +14,9 @@ import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
-import { EstadoTesela, ETIQUETA_TESELA, estadoTesela, formatearNumero } from '../../utils/piscina-estado';
+import {
+  EstadoTesela, ETIQUETA_TESELA, RANGO_CLORO, RANGO_PH, estadoTesela, formatearNumero, fueraDeRango,
+} from '../../utils/piscina-estado';
 import { etiquetaFrecuencia, frecuenciaActual, limpiezaVencida, temporadaActual } from '../../utils/temporada';
 import { fechaRelativa } from '../../utils/fechas';
 
@@ -49,6 +51,9 @@ export class ListaPiscinasComponent implements OnInit {
   protected readonly ETIQUETA_TESELA = ETIQUETA_TESELA;
   protected readonly fechaRelativa = fechaRelativa;
   protected readonly formatearNumero = formatearNumero;
+  protected readonly fueraDeRango = fueraDeRango;
+  protected readonly RANGO_PH = RANGO_PH;
+  protected readonly RANGO_CLORO = RANGO_CLORO;
   protected readonly etiquetaFrecuencia = etiquetaFrecuencia;
 
   piscinas = signal<Piscina[]>([]);

@@ -133,8 +133,8 @@
               </td>
               <td data-label="Cliente">{{ f.piscina.clienteNombre || '—' }}</td>
               <td data-label="Técnico">{{ nombresTecnicos(f.piscina.tecnicosAsignados) }}</td>
-              <td data-label="pH" class="cell-num" [class.val-bad]="f.piscina.pHAgua < 7.2 || f.piscina.pHAgua > 7.8">{{ formatearNumero(f.piscina.pHAgua) }}</td>
-              <td data-label="Cloro" class="cell-num" [class.val-bad]="f.piscina.nivelCloro < 0.5 || f.piscina.nivelCloro > 3">{{ formatearNumero(f.piscina.nivelCloro) }} <small class="muted">ppm</small></td>
+              <td data-label="pH" class="cell-num" [class.val-bad]="fueraDeRango(f.piscina.pHAgua, RANGO_PH)">{{ formatearNumero(f.piscina.pHAgua) }}</td>
+              <td data-label="Cloro" class="cell-num" [class.val-bad]="fueraDeRango(f.piscina.nivelCloro, RANGO_CLORO)">{{ formatearNumero(f.piscina.nivelCloro) }} <small class="muted">ppm</small></td>
               <td class="cell-actions" (click)="$event.stopPropagation()">
                 <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="eliminarPiscina(f.piscina)" [attr.aria-label]="'Eliminar ' + f.piscina.nombre">
                   <app-icon name="borrar" [size]="18" />
