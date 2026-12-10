@@ -51,6 +51,17 @@ rules_version = '2';
 //   - plantillaId, plantillaNombre, piscinaId, piscinaNombre: string ≤200 (opcional)
 //   - frecuenciaVerano, frecuenciaInvierno: '1-semana'|'2-semana'|'2-mes'|'1-mes' (opcional)
 //   - fechaCreacion (inmutable), fechaActualizacion: string ISO (opcional)
+//
+// Colección: administradores/{email}
+//   - El id es el email en minúsculas de cada administrador. Sin campos obligatorios.
+//   - Solo se edita desde la consola de Firebase: la app no puede escribir aquí.
+//   - Es lo que usan las reglas para saber quién es administrador (los documentos de
+//     usuarios tienen id aleatorio y las reglas no pueden buscarlos por email).
+//
+// Colección: usuarios/{id aleatorio}
+//   - email: string ≤200, nombre: string 1..120, rol, estado, uid y fechaCreacion opcionales
+//   - Cada usuario puede crear su propia ficha como cliente activo (primer inicio de sesión)
+//     y cambiar su nombre. El rol, el estado y las fichas ajenas solo los toca un administrador.
 // ===============================================================
 
 service cloud.firestore {
@@ -63,6 +74,16 @@ service cloud.firestore {
 
     function datos() {
       return request.resource.data;
+    }
+
+    function emailPropio() {
+      return request.auth.token.email.lower();
+    }
+
+    // Administrador = su email está en administradores/{email}, que solo se edita desde la consola.
+    function esAdministrador() {
+      return estaAutenticado() && request.auth.token.email != null &&
+        exists(/databases/$(database)/documents/administradores/$(emailPropio()));
     }
 
     function textoOpcional(campo, max) {
@@ -132,6 +153,40 @@ service cloud.firestore {
         (!('servicios' in datos()) || (datos().servicios is list && datos().servicios.size() <= 60));
     }
 
+    function esRolValido(r) {
+      return r in ['tecnico', 'cliente', 'invitado', 'administrador', 'gestor'];
+    }
+
+    function esEstadoValido(e) {
+      return e in ['activo', 'inactivo'];
+    }
+
+    function esNombreValido(n) {
+      return n is string && n.size() > 0 && n.size() <= 120;
+    }
+
+    function esUsuarioNuevoValido() {
+      let d = datos();
+      return d.keys().hasAll(['email', 'nombre', 'rol', 'estado']) &&
+        d.keys().hasOnly(['uid', 'email', 'nombre', 'rol', 'estado', 'fechaCreacion']) &&
+        d.email is string && d.email.size() <= 200 &&
+        esNombreValido(d.nombre) && esRolValido(d.rol) && esEstadoValido(d.estado) &&
+        textoOpcional('uid', 200) && textoOpcional('fechaCreacion', 40);
+    }
+
+    // Solo se comprueba lo que cambia: las fichas antiguas pueden tener otros campos.
+    function cambiosDeUsuario() {
+      return datos().diff(resource.data).affectedKeys();
+    }
+
+    function sonCambiosDeUsuarioValidos(permitidos) {
+      let c = cambiosDeUsuario();
+      return c.hasOnly(permitidos) &&
+        (!('nombre' in c) || esNombreValido(datos().nombre)) &&
+        (!('rol' in c) || esRolValido(datos().rol)) &&
+        (!('estado' in c) || esEstadoValido(datos().estado));
+    }
+
     function textoDeMapa(m, campo, max) {
       return !(campo in m) || (m[campo] is string && m[campo].size() <= max);
     }
@@ -169,10 +224,31 @@ service cloud.firestore {
         textoOpcional('fechaCreacion', 40) && textoOpcional('fechaActualizacion', 40);
     }
 
-    // ---------- Colecciones existentes (sin cambios) ----------
+    // ---------- Usuarios y administradores ----------
     match /usuarios/{userId} {
-      allow read, write: if estaAutenticado();
+      // La app busca la ficha por email al iniciar sesión y lista técnicos.
+      allow read: if estaAutenticado();
+      // Primer inicio de sesión: cada uno crea solo su ficha, como cliente activo.
+      // El administrador da de alta a cualquiera con cualquier rol.
+      allow create: if esUsuarioNuevoValido() && (
+        esAdministrador() ||
+        (estaAutenticado() && datos().email == emailPropio() &&
+         datos().rol == 'cliente' && datos().estado == 'activo'));
+      // Cada uno cambia su nombre; rol, estado y fichas ajenas, solo el administrador.
+      allow update: if
+        (esAdministrador() && sonCambiosDeUsuarioValidos(['nombre', 'rol', 'estado'])) ||
+        (estaAutenticado() && resource.data.email == emailPropio() &&
+         sonCambiosDeUsuarioValidos(['nombre']));
+      allow delete: if esAdministrador();
     }
+
+    match /administradores/{email} {
+      // Cada uno puede comprobar si es administrador; nadie lista ni escribe desde la app.
+      allow get: if estaAutenticado() && email == emailPropio();
+      allow list, write: if false;
+    }
+
+    // ---------- Colecciones existentes (sin cambios) ----------
 
     match /piscinas/{piscinaId} {
       allow read, write: if estaAutenticado();
@@ -216,24 +292,26 @@ service cloud.firestore {
     }
 
     // Presupuestos de mantenimiento con cuota mensual (número y fecha de creación inmutables)
+    // Solo administradores: llevan datos personales de los clientes.
     match /presupuestos-mantenimiento/{presupuestoId} {
-      allow read, delete: if estaAutenticado();
-      allow create: if estaAutenticado() && esPresupuestoMantenimientoValido();
-      allow update: if estaAutenticado() && esPresupuestoMantenimientoValido() &&
+      allow read, delete: if esAdministrador();
+      allow create: if esAdministrador() && esPresupuestoMantenimientoValido();
+      allow update: if esAdministrador() && esPresupuestoMantenimientoValido() &&
         datos().numero == resource.data.numero &&
         datos().get('fechaCreacion', null) == resource.data.get('fechaCreacion', null);
     }
 
-    // Ajustes de la aplicación (configuracion/global): IVA, temporada, empresa
+    // Ajustes de la aplicación (configuracion/global): IVA, temporada, empresa.
+    // Todos los leen (temporada, cabecera de los PDF); solo el administrador los cambia.
     match /configuracion/{docId} {
       allow read: if estaAutenticado();
-      allow create, update: if estaAutenticado() && esConfiguracionValida();
+      allow create, update: if esAdministrador() && esConfiguracionValida();
     }
 
     // Plantillas de presupuestos de mantenimiento
     match /plantillas-mantenimiento/{plantillaId} {
-      allow read, delete: if estaAutenticado();
-      allow create, update: if estaAutenticado() && esPlantillaValida();
+      allow read, delete: if esAdministrador();
+      allow create, update: if esAdministrador() && esPlantillaValida();
     }
   }
 }

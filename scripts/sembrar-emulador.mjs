@@ -166,6 +166,8 @@ async function main() {
   for (const u of USUARIOS) {
     await crearCuenta(u.email, u.nombre);
     await escribir(`usuarios/${u.id}`, { uid: u.id, email: u.email, nombre: u.nombre, rol: u.rol, estado: 'activo', fechaCreacion: iso(-300) });
+    // Las reglas reconocen a los administradores por esta lista, no por el rol de usuarios.
+    if (u.rol === 'administrador') await escribir(`administradores/${u.email}`, { nombre: u.nombre });
   }
 
   await escribir('configuracion/global', {
