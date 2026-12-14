@@ -34,9 +34,14 @@
   gap: var(--s-3);
   padding: var(--s-3);
 }
-@media (min-width: 900px) {
+/* Cifras y productos lado a lado solo si la columna del panel da para ambos (depende de la
+   columna, no de la ventana: con la barra lateral y las tareas al lado queda estrecha). */
+.dash-main {
+  container-type: inline-size;
+}
+@container (min-width: 760px) {
   .summary {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(min-content, 0.9fr) minmax(0, 1.1fr);
     align-items: center;
   }
 }
@@ -64,6 +69,43 @@
   font-weight: var(--fw-semibold);
   color: var(--ink-3);
   letter-spacing: 0;
+}
+
+/* Desglose de cuotas por forma de pago: fila bajo las tres cifras */
+.summary-figs .cuotas-split {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--s-3);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--line);
+}
+.summary-figs .cuotas-split dd {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0;
+  line-height: var(--lh-snug);
+}
+.cuotas-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--ink-3);
+}
+a.cuotas-sin {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--warn-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+a.cuotas-sin .cuotas-label {
+  color: inherit;
 }
 
 /* Barras de productos */

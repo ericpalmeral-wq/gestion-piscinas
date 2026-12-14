@@ -137,6 +137,8 @@ export class ListaPiscinasComponent implements OnInit {
     if (qp.get('nueva')) this.mostrarModal.set(true);
     const estado = qp.get('estado') as FiltroEstado | null;
     if (estado && ['ok', 'warn', 'bad', 'off'].includes(estado)) this.filtroEstado.set(estado);
+    const pago = qp.get('pago');
+    if (pago === 'mano' || pago === 'banco' || pago === 'sin') this.filtroPago.set(pago);
 
     this.ajustesService.obtenerAjustes().subscribe((a) => this.verano.set(a.temporadaVerano));
     this.cargarPiscinas();

@@ -76,7 +76,7 @@ const PISCINAS = [
   {
     id: 'p-pinos', nombre: 'Comunidad Los Pinos', ubicacion: 'C/ Pinar 12, Alicante', tipo: 'comunidad',
     estado: 'abierta', capacidadLitros: 180000, profundidadMaxima: 2.2, nivelCloro: 1.2, pHAgua: 7.4,
-    horasFiltracion: 8, consumoSemanal: 12, algibonL: 5, bajaPHL: 3, cif: 'H03123456', cuota: 220,
+    horasFiltracion: 8, consumoSemanal: 12, algibonL: 5, bajaPHL: 3, cif: 'H03123456', cuota: 220, formaPago: 'banco',
     frecuenciaVerano: '2-semana', frecuenciaInvierno: '2-mes', ultimaLimpieza: iso(-2),
     tecnicosAsignados: ['tecnico@gestipool.test'], clienteNombre: 'Comunidad de Propietarios Los Pinos',
     observaciones: 'Llave del cuarto de máquinas en conserjería.',
@@ -84,7 +84,7 @@ const PISCINAS = [
   {
     id: 'p-martinez', nombre: 'Chalet Martínez', ubicacion: 'Urb. El Faro 4, San Juan', tipo: 'privada',
     estado: 'abierta', capacidadLitros: 45000, profundidadMaxima: 1.6, nivelCloro: 0.3, pHAgua: 8.1,
-    horasFiltracion: 6, consumoSemanal: 4, algibonL: 1, bajaPHL: 2, cif: '48123456Z', cuota: 95,
+    horasFiltracion: 6, consumoSemanal: 4, algibonL: 1, bajaPHL: 2, cif: '48123456Z', cuota: 95, formaPago: 'mano',
     frecuenciaVerano: '1-semana', frecuenciaInvierno: '1-mes', ultimaLimpieza: iso(-9),
     tecnicosAsignados: ['tecnico@gestipool.test'], clienteId: 'cliente@gestipool.test', clienteNombre: 'Ana Martínez',
   },
@@ -92,7 +92,7 @@ const PISCINAS = [
     id: 'p-residencial', nombre: 'Residencial Mediterráneo — Piscina grande de adultos con zona de hidromasaje',
     ubicacion: 'Av. de la Costa Blanca 145, bloque C, 03540 Playa de San Juan, Alicante', tipo: 'comunidad',
     estado: 'abierta', capacidadLitros: 420000, profundidadMaxima: 2.8, nivelCloro: 3.6, pHAgua: 7.0,
-    horasFiltracion: 12, consumoSemanal: 30, algibonL: 10, bajaPHL: 6, cif: 'H03999888', cuota: 480,
+    horasFiltracion: 12, consumoSemanal: 30, algibonL: 10, bajaPHL: 6, cif: 'H03999888', cuota: 480, formaPago: 'banco',
     frecuenciaVerano: '2-semana', frecuenciaInvierno: '1-semana', ultimaLimpieza: iso(-1),
     tecnicosAsignados: ['tecnico@gestipool.test', 'tecnico2@gestipool.test'], clienteNombre: 'Residencial Mediterráneo',
   },

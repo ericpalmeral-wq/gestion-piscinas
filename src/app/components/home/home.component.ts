@@ -214,6 +214,16 @@ export class HomeComponent implements OnInit {
   );
 
   totalCuotas = computed(() => this.piscinas().reduce((acc, p) => acc + (Number(p.cuota) || 0), 0));
+
+  /** Cuotas del mes según cómo se cobran; «sin indicar» son las piscinas sin forma de pago. */
+  cuotasPorPago = computed(() => {
+    const suma = { banco: 0, mano: 0, sin: 0 };
+    for (const p of this.piscinas()) {
+      const cuota = Number(p.cuota) || 0;
+      suma[p.formaPago === 'banco' || p.formaPago === 'mano' ? p.formaPago : 'sin'] += cuota;
+    }
+    return suma;
+  });
   abiertas = computed(() => this.piscinas().filter((p) => p.estado === 'abierta').length);
 
   productos = computed(() => {

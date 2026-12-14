@@ -137,6 +137,25 @@
                 <dt>Tareas abiertas</dt>
                 <dd class="num">{{ tareasAbiertas().length }}</dd>
               </div>
+              <div class="cuotas-split">
+                <dt class="sr-only">Cuotas al mes por forma de pago</dt>
+                <dd>
+                  <span class="cuotas-label">Bancario</span>
+                  <span class="num nowrap">{{ cuotasPorPago().banco | number: '1.0-0' }} €</span>
+                </dd>
+                <dd>
+                  <span class="cuotas-label">En mano</span>
+                  <span class="num nowrap">{{ cuotasPorPago().mano | number: '1.0-0' }} €</span>
+                </dd>
+                @if (cuotasPorPago().sin > 0) {
+                  <dd>
+                    <a class="cuotas-sin" routerLink="/piscinas" [queryParams]="{ pago: 'sin' }">
+                      <span class="cuotas-label">Sin indicar</span>
+                      <span class="num nowrap">{{ cuotasPorPago().sin | number: '1.0-0' }} €</span>
+                    </a>
+                  </dd>
+                }
+              </div>
             </dl>
             <div class="products">
               <h3 class="products-title">Productos <span class="muted">· litros, todas las piscinas</span></h3>
