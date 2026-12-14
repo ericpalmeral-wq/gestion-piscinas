@@ -12,8 +12,11 @@ import { AJUSTES_POR_DEFECTO, AjustesService } from '../../services/ajustes.serv
 import { ComponentesService, RevisionPendiente } from '../../services/componentes.service';
 import { limpiezaVencida, temporadaActual } from '../../utils/temporada';
 import { ControlDiarioAgua } from '../../models/libro';
+import { Limpieza } from '../../models/limpieza';
+import { LimpiezasService } from '../../services/limpiezas.service';
+import { UsuariosService } from '../../services/usuarios.service';
 import { Piscina } from '../../models/piscina';
-import { Tarea } from '../../models/tarea';
+import { ETIQUETA_RECURRENCIA, RECURRENCIAS, Tarea } from '../../models/tarea';
 import { Presupuesto } from '../../models/presupuesto';
 import { Informe } from '../../models/informe';
 import { Usuario } from '../../models/usuario';
@@ -27,6 +30,7 @@ import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
 import {
   compararFechas,
+  diasDesde,
   fechaRelativa,
   formatearFecha,
   formatearFechaLarga,
@@ -86,6 +90,8 @@ export class HomeComponent implements OnInit {
   private informesService = inject(InformesService);
   private librosService = inject(LibrosService);
   private ajustesService = inject(AjustesService);
+  private limpiezasService = inject(LimpiezasService);
+  private usuariosService = inject(UsuariosService);
   private componentesService = inject(ComponentesService);
   private router = inject(Router);
   private toast = inject(ToastService);
@@ -99,6 +105,8 @@ export class HomeComponent implements OnInit {
   protected readonly CLASE_PRIORIDAD = CLASE_PRIORIDAD;
   protected readonly formatearFecha = formatearFecha;
   protected readonly fechaRelativa = fechaRelativa;
+  protected readonly RECURRENCIAS = RECURRENCIAS;
+  protected readonly ETIQUETA_RECURRENCIA = ETIQUETA_RECURRENCIA;
 
   usuarioActual = signal<Usuario | null>(null);
   cargando = signal(true);
@@ -129,10 +137,24 @@ export class HomeComponent implements OnInit {
   pestanaTecnico = signal<'parametros' | 'tareas' | 'limpieza'>('parametros');
   tareasDePiscina = signal<Tarea[]>([]);
   cargandoTareasPiscina = signal(false);
+  /** Tareas asignadas al técnico, de cualquier piscina. */
+  misTareas = signal<Tarea[]>([]);
+  misTareasAbiertas = computed(() =>
+    this.misTareas()
+      .filter((t) => t.estado === 'pendiente' || t.estado === 'en progreso')
+      .sort((a, b) => compararFechas(a.fechaVencimiento, b.fechaVencimiento)),
+  );
+  /** Pasos de la lista de limpieza (Ajustes) y los que el técnico ha marcado como hechos. */
+  checklistLimpieza = signal<string[]>(AJUSTES_POR_DEFECTO.checklistLimpieza);
+  pasosHechos = signal<Set<string>>(new Set());
+  ultimaLimpiezaRegistrada = signal<Limpieza | null>(null);
+  cargandoUltimaLimpieza = signal(false);
   cloroEditado: number | null = null;
   phEditado: number | null = null;
 
   // Nueva tarea
+  /** Técnicos activos, para asignar tareas desde el inicio (solo personal). */
+  tecnicos = signal<Usuario[]>([]);
   mostrarModalTarea = signal(false);
   guardandoTarea = signal(false);
   errorModalTarea = signal('');
@@ -192,6 +214,16 @@ export class HomeComponent implements OnInit {
   );
 
   totalCuotas = computed(() => this.piscinas().reduce((acc, p) => acc + (Number(p.cuota) || 0), 0));
+
+  /** Cuotas del mes según cómo se cobran; «sin indicar» son las piscinas sin forma de pago. */
+  cuotasPorPago = computed(() => {
+    const suma = { banco: 0, mano: 0, sin: 0 };
+    for (const p of this.piscinas()) {
+      const cuota = Number(p.cuota) || 0;
+      suma[p.formaPago === 'banco' || p.formaPago === 'mano' ? p.formaPago : 'sin'] += cuota;
+    }
+    return suma;
+  });
   abiertas = computed(() => this.piscinas().filter((p) => p.estado === 'abierta').length);
 
   productos = computed(() => {
@@ -253,7 +285,11 @@ export class HomeComponent implements OnInit {
     try {
       const usuario = JSON.parse(usuarioGuardado) as Usuario;
       this.usuarioActual.set(usuario);
-      this.ajustesService.obtenerAjustes().subscribe((a) => this.verano.set(a.temporadaVerano));
+      this.ajustesService.obtenerAjustes().subscribe((a) => {
+        this.verano.set(a.temporadaVerano);
+        this.checklistLimpieza.set(a.checklistLimpieza);
+        this.marcarTodosLosPasos();
+      });
       this.cargarDatosDashboard(usuario);
     } catch {
       this.cargando.set(false);
@@ -307,7 +343,16 @@ export class HomeComponent implements OnInit {
   private cargarDatosDashboard(usuario: Usuario): void {
     const rol = usuario.rol;
     // El técnico solo puede leer los componentes de sus piscinas: se cargan al tenerlas.
-    if (rol === 'administrador' || rol === 'gestor') this.cargarRevisiones();
+    if (rol === 'administrador' || rol === 'gestor') {
+      this.cargarRevisiones();
+      this.usuariosService.obtenerTecnicos().subscribe({
+        next: (t) =>
+          this.tecnicos.set(
+            t.filter((u) => u.estado !== 'inactivo').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+          ),
+        error: () => {},
+      });
+    }
 
     if (rol === 'cliente') {
       this.piscinasService.obtenerPiscinasDeCliente(usuario.uid).subscribe({
@@ -321,6 +366,7 @@ export class HomeComponent implements OnInit {
     }
 
     if (rol === 'tecnico') {
+      this.cargarMisTareas(usuario.uid);
       this.piscinasService.obtenerPiscinasAsignadasATecnico(usuario.uid).subscribe({
         next: (piscinas) => {
           this.piscinasDelTecnico.set(
@@ -351,6 +397,20 @@ export class HomeComponent implements OnInit {
     });
   }
 
+  cargarMisTareas(email = this.usuarioActual()?.uid): void {
+    if (!email) return;
+    this.tareasService.obtenerTareasDeTecnico(email).subscribe({
+      next: (tareas) => this.misTareas.set(tareas),
+      error: (err) => console.error('Error cargando las tareas asignadas:', err),
+    });
+  }
+
+  /** Días hasta el vencimiento (negativo si ya venció). */
+  diasParaVencer(t: Tarea): number | null {
+    const d = diasDesde(t.fechaVencimiento);
+    return d === null ? null : -d;
+  }
+
   private errorCarga(): void {
     this.cargando.set(false);
     this.toast.error('No se pudieron cargar los datos', 'Revisa la conexión y recarga la página.');
@@ -358,7 +418,11 @@ export class HomeComponent implements OnInit {
 
   nombrePiscina(piscinaId: string): string {
     const lista = this.piscinas().length ? this.piscinas() : this.piscinasDelTecnico();
-    return lista.find((p) => p.id === piscinaId)?.nombre ?? 'Sin piscina';
+    return (
+      lista.find((p) => p.id === piscinaId)?.nombre ??
+      [...this.tareas(), ...this.misTareas()].find((t) => t.piscinaId === piscinaId)?.piscinaNombre ??
+      'Sin piscina'
+    );
   }
 
   totalLineas(lineas: LineaPresupuesto[]): number {
@@ -387,6 +451,8 @@ export class HomeComponent implements OnInit {
     this.phEditado = piscina.pHAgua ?? null;
     this.pestanaTecnico.set('parametros');
     this.cargarTareasDePiscina(piscina.id!);
+    this.marcarTodosLosPasos();
+    this.cargarUltimaLimpieza(piscina.id!);
   }
 
   cerrarPiscinaTecnico(): void {
@@ -465,16 +531,66 @@ export class HomeComponent implements OnInit {
     }
   }
 
+  // ---------- Limpieza ----------
+  /** Por defecto todo está hecho: el técnico desmarca lo que no haya podido hacer. */
+  marcarTodosLosPasos(): void {
+    this.pasosHechos.set(new Set(this.checklistLimpieza()));
+  }
+
+  alternarPaso(paso: string): void {
+    this.pasosHechos.update((s) => {
+      const nuevo = new Set(s);
+      if (nuevo.has(paso)) nuevo.delete(paso);
+      else nuevo.add(paso);
+      return nuevo;
+    });
+  }
+
+  numPasosHechos = computed(() => this.checklistLimpieza().filter((p) => this.pasosHechos().has(p)).length);
+
+  private cargarUltimaLimpieza(piscinaId: string): void {
+    this.ultimaLimpiezaRegistrada.set(null);
+    this.cargandoUltimaLimpieza.set(true);
+    this.limpiezasService.obtenerUltimas(piscinaId, 1).subscribe({
+      next: (l) => {
+        if (this.piscinaTecnico()?.id === piscinaId) this.ultimaLimpiezaRegistrada.set(l[0] ?? null);
+        this.cargandoUltimaLimpieza.set(false);
+      },
+      error: () => this.cargandoUltimaLimpieza.set(false),
+    });
+  }
+
   async registrarLimpiezaHoy(): Promise<void> {
     const piscina = this.piscinaTecnico();
-    if (!piscina?.id) return;
+    const usuario = this.usuarioActual();
+    if (!piscina?.id || !usuario) return;
+    const pasos = this.checklistLimpieza();
+    const hechos = this.pasosHechos();
+    if (pasos.length && !pasos.some((p) => hechos.has(p))) {
+      this.toast.error('Marca al menos una cosa hecha', 'Si no has podido limpiar, no registres la limpieza.');
+      return;
+    }
     this.actualizandoPiscina.set(piscina.id);
     try {
       const ahora = new Date();
-      await this.piscinasService.actualizarPiscina(piscina.id, { ultimaLimpieza: ahora });
+      const limpieza = await this.limpiezasService.registrar(piscina.id, {
+        fecha: ahora.toISOString(),
+        tecnicoId: usuario.uid,
+        tecnicoNombre: usuario.nombre || usuario.email,
+        hecho: pasos.filter((p) => hechos.has(p)),
+        sinHacer: pasos.filter((p) => !hechos.has(p)),
+      });
       this.actualizarPiscinaLocal(piscina.id, { ultimaLimpieza: ahora });
-      this.toast.ok('Limpieza registrada', piscina.nombre);
-    } catch {
+      this.ultimaLimpiezaRegistrada.set(limpieza);
+      this.marcarTodosLosPasos();
+      this.toast.ok(
+        'Limpieza registrada',
+        limpieza.sinHacer.length
+          ? `${piscina.nombre}: ${limpieza.sinHacer.length} ${limpieza.sinHacer.length === 1 ? 'cosa' : 'cosas'} sin hacer.`
+          : piscina.nombre,
+      );
+    } catch (err) {
+      console.error('Error al registrar la limpieza:', err);
       this.toast.error('No se pudo registrar la limpieza', 'Inténtalo de nuevo.');
     } finally {
       this.actualizandoPiscina.set(null);
@@ -491,15 +607,38 @@ export class HomeComponent implements OnInit {
       fechaCreacion: new Date().toISOString(),
       fechaVencimiento: hoyISO(),
       responsable: '',
+      recurrencia: null,
     };
   }
 
   abrirModalTarea(piscina: Piscina): void {
     this.nuevaTarea = this.crearTareaVacia();
     this.nuevaTarea.piscinaId = piscina.id || '';
-    this.nuevaTarea.responsable = this.usuarioActual()?.nombre || '';
+    this.nuevaTarea.piscinaNombre = piscina.nombre;
+    if (this.rol() === 'tecnico') {
+      // La crea el técnico para sí mismo: le queda asignada.
+      this.nuevaTarea.responsable = this.usuarioActual()?.nombre || '';
+      this.nuevaTarea.tecnicoId = this.usuarioActual()?.uid;
+    } else {
+      // El personal elige técnico; por defecto, el de la piscina si solo tiene uno.
+      const asignados = piscina.tecnicosAsignados ?? [];
+      const unico = asignados.length === 1 ? this.tecnicos().find((t) => t.uid === asignados[0]) : undefined;
+      this.nuevaTarea.tecnicoId = unico?.uid ?? '';
+      this.nuevaTarea.responsable = '';
+    }
     this.errorModalTarea.set('');
     this.mostrarModalTarea.set(true);
+  }
+
+  /** Técnicos para el desplegable de nueva tarea: primero los de la piscina. */
+  tecnicosParaTarea(): { dePiscina: Usuario[]; otros: Usuario[] } {
+    const id = this.nuevaTarea.piscinaId;
+    const piscina = [...this.piscinas(), ...this.piscinasDelTecnico()].find((p) => p.id === id);
+    const asignados = piscina?.tecnicosAsignados ?? [];
+    return {
+      dePiscina: this.tecnicos().filter((t) => asignados.includes(t.uid)),
+      otros: this.tecnicos().filter((t) => !asignados.includes(t.uid)),
+    };
   }
 
   cerrarModalTarea(): void {
@@ -520,9 +659,22 @@ export class HomeComponent implements OnInit {
     this.guardandoTarea.set(true);
     this.errorModalTarea.set('');
     try {
-      await this.tareasService.agregarTarea(this.nuevaTarea);
+      const tecnicoId = this.nuevaTarea.tecnicoId || undefined;
+      const tecnico = this.tecnicos().find((t) => t.uid === tecnicoId);
+      const datos: Omit<Tarea, 'id'> = {
+        ...this.nuevaTarea,
+        descripcion: this.nuevaTarea.descripcion.trim(),
+        tecnicoId,
+        // Con técnico asignado por el personal, el responsable es él.
+        responsable: tecnico?.nombre ?? (this.nuevaTarea.responsable?.trim() || undefined),
+        recurrencia: this.nuevaTarea.recurrencia || undefined,
+      };
+      const id = await this.tareasService.agregarTarea(datos);
       this.cerrarModalTarea();
-      this.toast.ok('Tarea creada');
+      this.toast.ok('Tarea creada', this.nombrePiscina(datos.piscinaId));
+      // El panel del personal muestra las tareas abiertas: se añade sin recargar.
+      if (this.rol() !== 'tecnico') this.tareas.update((l) => [{ ...datos, id }, ...l]);
+      if (this.rol() === 'tecnico') this.cargarMisTareas();
       if (this.piscinaTecnico()?.id === this.nuevaTarea.piscinaId) {
         this.cargarTareasDePiscina(this.nuevaTarea.piscinaId);
       }
@@ -557,6 +709,7 @@ export class HomeComponent implements OnInit {
     const aplicar = (lista: Tarea[]) => lista.map((t) => (t.id === id ? { ...t, ...cambios } : t));
     this.tareas.update(aplicar);
     this.tareasDePiscina.update(aplicar);
+    this.misTareas.update(aplicar);
     const sel = this.tareaSeleccionada();
     if (sel?.id === id) this.tareaSeleccionada.set({ ...sel, ...cambios });
   }
@@ -577,10 +730,20 @@ export class HomeComponent implements OnInit {
       fechaVencimiento: hoyISO(),
     };
     try {
-      await this.tareasService.actualizarTarea(tarea.id, cambios);
-      this.reemplazarTarea(tarea.id, cambios);
+      const siguiente = await this.tareasService.completarTarea(tarea, cambios);
+      this.reemplazarTarea(tarea.id, { ...cambios, siguienteId: siguiente?.id ?? tarea.siguienteId });
+      if (siguiente) {
+        this.tareas.update((l) => (l.length ? [siguiente, ...l] : l));
+        if (this.piscinaTecnico()?.id === siguiente.piscinaId) this.tareasDePiscina.update((l) => [siguiente, ...l]);
+        if (siguiente.tecnicoId && siguiente.tecnicoId === this.usuarioActual()?.uid) {
+          this.misTareas.update((l) => [siguiente, ...l]);
+        }
+      }
       this.cerrarModalResolucion();
-      this.toast.ok('Tarea completada');
+      this.toast.ok(
+        'Tarea completada',
+        siguiente ? `La siguiente vence el ${formatearFecha(siguiente.fechaVencimiento)}.` : undefined,
+      );
     } catch (err) {
       console.error('Error al guardar resolución:', err);
       this.toast.error('No se pudo completar la tarea', 'Comprueba que tu sesión sigue activa.');

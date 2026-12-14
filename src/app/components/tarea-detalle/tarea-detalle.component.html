@@ -28,7 +28,10 @@
             <dt>Piscina</dt>
             <dd><a [routerLink]="['/piscinas', tarea.piscinaId]">{{ nombrePiscina(tarea.piscinaId) }}</a></dd>
           </div>
-          <div><dt>Responsable</dt><dd>{{ tarea.responsable || '—' }}</dd></div>
+          <div><dt>{{ tarea.tecnicoId ? 'Técnico' : 'Responsable' }}</dt><dd>{{ tarea.tecnicoId ? nombreTecnico(tarea.tecnicoId) : tarea.responsable || '—' }}</dd></div>
+          @if (tarea.recurrencia) {
+            <div><dt>Se repite</dt><dd>{{ ETIQUETA_RECURRENCIA[tarea.recurrencia] }}</dd></div>
+          }
           <div><dt>Creada</dt><dd>{{ formatearFecha(tarea.fechaCreacion) }}</dd></div>
           <div><dt>Terminada</dt><dd>{{ formatearFecha(tarea.fechaVencimiento) }}</dd></div>
         </dl>
@@ -100,9 +103,54 @@
               [class.is-invalid]="intentado() && !tarea.fechaVencimiento" [disabled]="guardando()" />
           </div>
           <div class="field">
-            <label class="label" for="td-resp">Responsable</label>
-            <input id="td-resp" class="input" name="responsable" [(ngModel)]="tarea.responsable" [disabled]="guardando()" />
+            <label class="label" for="td-rec">Se repite</label>
+            <select id="td-rec" class="select" name="recurrencia" [(ngModel)]="tarea.recurrencia" [disabled]="guardando()">
+              <option [ngValue]="null">No, una sola vez</option>
+              @for (r of RECURRENCIAS; track r.valor) {
+                <option [ngValue]="r.valor">{{ r.etiqueta }}</option>
+              }
+            </select>
           </div>
+        </div>
+        @if (tarea.recurrencia) {
+          <span class="hint">
+            @if (tarea.siguienteId) {
+              Ya se ha creado la siguiente repetición.
+            } @else {
+              Al completarla se creará la siguiente, con el mismo técnico.
+            }
+          </span>
+        }
+
+        <div class="form-grid">
+          <div class="field">
+            <label class="label" for="td-tec">Técnico asignado</label>
+            <select id="td-tec" class="select" name="tecnico" [(ngModel)]="tarea.tecnicoId" [disabled]="guardando()">
+              <option value="">Sin asignar</option>
+              @if (tecnicosPara(tarea.piscinaId); as grupos) {
+                @if (grupos.dePiscina.length) {
+                  <optgroup label="De esta piscina">
+                    @for (t of grupos.dePiscina; track t.uid) {
+                      <option [value]="t.uid">{{ t.nombre }}</option>
+                    }
+                  </optgroup>
+                }
+                @if (grupos.otros.length) {
+                  <optgroup [label]="grupos.dePiscina.length ? 'Otros técnicos' : 'Técnicos'">
+                    @for (t of grupos.otros; track t.uid) {
+                      <option [value]="t.uid">{{ t.nombre }}</option>
+                    }
+                  </optgroup>
+                }
+              }
+            </select>
+          </div>
+          @if (!tarea.tecnicoId) {
+            <div class="field">
+              <label class="label" for="td-resp">Responsable</label>
+              <input id="td-resp" class="input" name="responsable" [(ngModel)]="tarea.responsable" [disabled]="guardando()" placeholder="Opcional" />
+            </div>
+          }
         </div>
 
         @if (tarea.estado === 'completada' || tarea.resolucion) {

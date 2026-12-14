@@ -2,7 +2,7 @@ import { Component, OnInit, inject, input, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { PiscinasService } from '../../services/piscinas.service';
 import { UsuariosService } from '../../services/usuarios.service';
-import { FRECUENCIAS_LIMPIEZA, Piscina, TIPOS_PISCINA } from '../../models/piscina';
+import { FORMAS_PAGO, FRECUENCIAS_LIMPIEZA, Piscina, TIPOS_PISCINA } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
 import { IconComponent } from '../../shared/ui/icon.component';
 import { aFecha, aInputFecha } from '../../utils/fechas';
@@ -33,6 +33,7 @@ function piscinaVacia(): Piscina {
     clienteId: '',
     clienteNombre: '',
     cuota: 0,
+    formaPago: null,
     frecuenciaVerano: '1-semana',
     frecuenciaInvierno: '2-mes',
   };
@@ -58,6 +59,7 @@ export class FormularioPiscinaComponent implements OnInit {
 
   protected readonly FRECUENCIAS = FRECUENCIAS_LIMPIEZA;
   protected readonly TIPOS = TIPOS_PISCINA;
+  protected readonly FORMAS_PAGO = FORMAS_PAGO;
 
   form: Piscina = piscinaVacia();
   tecnicos = signal<Usuario[]>([]);
@@ -88,6 +90,7 @@ export class FormularioPiscinaComponent implements OnInit {
         algibonL: p.algibonL ?? 0,
         bajaPHL: p.bajaPHL ?? 0,
         cuota: p.cuota ?? 0,
+        formaPago: p.formaPago ?? null,
       };
       this.ultimaLimpiezaInput = aInputFecha(p.ultimaLimpieza);
       this.tecnicosSeleccionados.set([...(p.tecnicosAsignados ?? [])]);
@@ -127,6 +130,7 @@ export class FormularioPiscinaComponent implements OnInit {
         horasFiltracion: Number(this.form.horasFiltracion) || 0,
         consumoSemanal: Number(this.form.consumoSemanal) || 0,
         cuota: Number(this.form.cuota) || 0,
+        formaPago: this.form.formaPago ?? null,
         tecnicosAsignados: this.tecnicosSeleccionados(),
         clienteId: this.clienteSeleccionado,
         clienteNombre,
@@ -151,6 +155,7 @@ export class FormularioPiscinaComponent implements OnInit {
       frecuenciaVerano: f.frecuenciaVerano,
       frecuenciaInvierno: f.frecuenciaInvierno,
       cuota: Number(f.cuota) || 0,
+      formaPago: f.formaPago ?? null,
       clienteId: this.clienteSeleccionado,
       clienteNombre,
       tecnicosAsignados: this.tecnicosSeleccionados(),

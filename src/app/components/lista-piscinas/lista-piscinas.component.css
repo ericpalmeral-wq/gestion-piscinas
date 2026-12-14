@@ -66,10 +66,22 @@
   color: var(--bad-text);
   font-weight: var(--fw-bold);
 }
+/* Cliente con la forma de pago debajo */
+.cliente {
+  display: flex;
+  flex-direction: column;
+}
+.cliente small {
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+}
+
 @media (max-width: 767px) {
   .freq {
     flex-direction: row;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 0 6px;
     align-items: baseline;
+    white-space: normal;
   }
 }

@@ -5,7 +5,7 @@ import { PiscinasService } from '../../services/piscinas.service';
 import { AuthService } from '../../services/auth.service';
 import { UsuariosService } from '../../services/usuarios.service';
 import { AJUSTES_POR_DEFECTO, AjustesService, TemporadaVerano } from '../../services/ajustes.service';
-import { FRECUENCIAS_LIMPIEZA, FrecuenciaLimpieza, Piscina } from '../../models/piscina';
+import { ETIQUETA_FORMA_PAGO, FORMAS_PAGO, FRECUENCIAS_LIMPIEZA, FormaPago, FrecuenciaLimpieza, Piscina } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
 import { FormularioPiscinaComponent } from '../formulario-piscina/formulario-piscina.component';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -48,6 +48,8 @@ export class ListaPiscinasComponent implements OnInit {
   private confirm = inject(ConfirmService);
 
   protected readonly FRECUENCIAS = FRECUENCIAS_LIMPIEZA;
+  protected readonly FORMAS_PAGO = FORMAS_PAGO;
+  protected readonly ETIQUETA_FORMA_PAGO = ETIQUETA_FORMA_PAGO;
   protected readonly ETIQUETA_TESELA = ETIQUETA_TESELA;
   protected readonly fechaRelativa = fechaRelativa;
   protected readonly formatearNumero = formatearNumero;
@@ -67,6 +69,7 @@ export class ListaPiscinasComponent implements OnInit {
   filtroEstado = signal<FiltroEstado>('todas');
   filtroTipo = signal<'todas' | 'comunidad' | 'privada'>('todas');
   filtroFrecuencia = signal<'todas' | FrecuenciaLimpieza>('todas');
+  filtroPago = signal<'todas' | FormaPago | 'sin'>('todas');
   paginaActual = signal(0);
   readonly elementosPorPagina = 20;
 
@@ -98,10 +101,12 @@ export class ListaPiscinasComponent implements OnInit {
     const estado = this.filtroEstado();
     const tipo = this.filtroTipo();
     const frec = this.filtroFrecuencia();
+    const pago = this.filtroPago();
     return this.filas()
       .filter((f) => estado === 'todas' || f.estado === estado)
       .filter((f) => tipo === 'todas' || f.piscina.tipo === tipo)
       .filter((f) => frec === 'todas' || f.frecuencia === frec)
+      .filter((f) => pago === 'todas' || (pago === 'sin' ? !f.piscina.formaPago : f.piscina.formaPago === pago))
       .filter(
         (f) =>
           !termino ||
@@ -123,7 +128,8 @@ export class ListaPiscinasComponent implements OnInit {
       !!this.terminoBuscador() ||
       this.filtroEstado() !== 'todas' ||
       this.filtroTipo() !== 'todas' ||
-      this.filtroFrecuencia() !== 'todas',
+      this.filtroFrecuencia() !== 'todas' ||
+      this.filtroPago() !== 'todas',
   );
 
   ngOnInit(): void {
@@ -131,6 +137,8 @@ export class ListaPiscinasComponent implements OnInit {
     if (qp.get('nueva')) this.mostrarModal.set(true);
     const estado = qp.get('estado') as FiltroEstado | null;
     if (estado && ['ok', 'warn', 'bad', 'off'].includes(estado)) this.filtroEstado.set(estado);
+    const pago = qp.get('pago');
+    if (pago === 'mano' || pago === 'banco' || pago === 'sin') this.filtroPago.set(pago);
 
     this.ajustesService.obtenerAjustes().subscribe((a) => this.verano.set(a.temporadaVerano));
     this.cargarPiscinas();
@@ -219,6 +227,11 @@ export class ListaPiscinasComponent implements OnInit {
     this.paginaActual.set(0);
   }
 
+  setFiltroPago(v: 'todas' | FormaPago | 'sin'): void {
+    this.filtroPago.set(v);
+    this.paginaActual.set(0);
+  }
+
   buscar(termino: string): void {
     this.terminoBuscador.set(termino);
     this.paginaActual.set(0);
@@ -229,6 +242,7 @@ export class ListaPiscinasComponent implements OnInit {
     this.filtroEstado.set('todas');
     this.filtroTipo.set('todas');
     this.filtroFrecuencia.set('todas');
+    this.filtroPago.set('todas');
     this.paginaActual.set(0);
   }
 }

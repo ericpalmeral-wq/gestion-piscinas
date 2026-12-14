@@ -29,6 +29,14 @@ rules_version = '2';
 //   - iva: number 0..100 (opcional)
 //   - temporadaVerano: map { mesInicio, mesFin: 1..12 } (opcional)
 //   - empresa: map { nombre, cif, direccion, telefono, email, web } (opcional)
+//   - checklistLimpieza: lista ≤40 de string (pasos de la limpieza) (opcional)
+//
+// Subcolección: piscinas/{piscinaId}/limpiezas/{limpiezaId}
+//   - fecha: string ISO (obligatorio)
+//   - tecnicoId: string, email de quien la registra (obligatorio, = su email si es técnico)
+//   - tecnicoNombre: string 1..200 (obligatorio)
+//   - hecho, sinHacer: lista ≤40 de string (obligatorio)
+//   Las limpiezas no se editan: se crean (con la fecha de última limpieza de la piscina) y se leen.
 //
 // Colección: plantillas-mantenimiento/{plantillaId}
 //   - nombre: string 1..120 (obligatorio)
@@ -67,6 +75,16 @@ rules_version = '2';
 //   - Las reglas leen aquí el rol de quien ha iniciado sesión (gestor, técnico, cliente).
 //
 // Asignaciones en piscinas: tecnicosAsignados (lista de emails) y clienteId (email).
+// Piscinas: formaPago 'mano'|'banco' o null (opcional): cómo paga el cliente la cuota.
+//
+// Colección: tareas/{tareaId} (campos nuevos; el resto no cambia)
+//   - tecnicoId: string ≤200, email en minúsculas del técnico asignado, o '' (opcional)
+//   - recurrencia: 'diaria'|'semanal'|'quincenal'|'mensual'|'trimestral'|'semestral'|'anual' o null (opcional)
+//   - siguienteId: string ≤128, id de la repetición creada al completarla (opcional; se pone una vez)
+//   - anteriorId: string ≤128, id de la tarea de la que es repetición (opcional)
+//   - piscinaNombre: string ≤200, copia del nombre de la piscina (opcional)
+//   El técnico asignado (tecnicoId) lee y avanza su tarea aunque no lleve la piscina, y al
+//   completar una tarea recurrente crea la siguiente en la misma escritura (batch).
 //
 // Colección: piscinas-publicas/{piscinaId}
 //   - Copia de nombre, ubicacion, estado, pHAgua, nivelCloro, ultimaLimpieza, fechaApertura y
@@ -153,6 +171,55 @@ service cloud.firestore {
     }
 
     // ---------- Validadores de dominio ----------
+    function formaPagoValida() {
+      return datos().get('formaPago', null) in [null, 'mano', 'banco'];
+    }
+
+    function tareaPath(id) {
+      return /databases/$(database)/documents/tareas/$(id);
+    }
+
+    // Tipos y tamaños de los campos de una tarea (sin exigir lista cerrada: hay tareas antiguas).
+    function esTareaValida() {
+      let d = datos();
+      return d.piscinaId is string && d.piscinaId.size() > 0 && d.piscinaId.size() <= 128 &&
+        d.descripcion is string && d.descripcion.size() <= 5000 &&
+        d.estado in ['pendiente', 'en progreso', 'completada', 'facturado'] &&
+        d.get('prioridad', 'media') in ['baja', 'media', 'alta'] &&
+        textoOpcional('tecnicoId', 200) && textoOpcional('responsable', 200) &&
+        textoOpcional('piscinaNombre', 200) && textoOpcional('resolucion', 5000) &&
+        textoOpcional('siguienteId', 128) && textoOpcional('anteriorId', 128) &&
+        d.get('recurrencia', null) in [null, 'diaria', 'semanal', 'quincenal', 'mensual', 'trimestral', 'semestral', 'anual'];
+    }
+
+    // Técnico al que está asignada la tarea guardada.
+    function esTecnicoAsignado() {
+      return esTecnico() && resource.data.get('tecnicoId', '') == emailPropio();
+    }
+
+    // Repetición creada por el técnico asignado al completar su tarea recurrente: la anterior es suya,
+    // tiene la misma piscina, descripción y frecuencia, aún no tenía siguiente y en esta misma escritura
+    // pasa a apuntar a esta.
+    function esRepeticionDeTareaPropia(tareaId) {
+      let d = datos();
+      let anteriorId = d.get('anteriorId', '');
+      let antes = get(tareaPath(anteriorId)).data;
+      return esTecnico() && d.get('tecnicoId', '') == emailPropio() &&
+        anteriorId is string && anteriorId != '' && exists(tareaPath(anteriorId)) &&
+        antes.get('tecnicoId', '') == emailPropio() &&
+        antes.get('recurrencia', null) != null && d.get('recurrencia', null) == antes.recurrencia &&
+        d.piscinaId == antes.piscinaId && d.descripcion == antes.descripcion &&
+        !('siguienteId' in antes) &&
+        getAfter(tareaPath(anteriorId)).data.get('siguienteId', '') == tareaId;
+    }
+
+    // siguienteId solo se pone una vez, y apuntando a una tarea que existe tras esta escritura.
+    function siguienteIdValido() {
+      return !('siguienteId' in datos().diff(resource.data).affectedKeys()) || (
+        !('siguienteId' in resource.data) && datos().siguienteId is string &&
+        existsAfter(tareaPath(datos().siguienteId)));
+    }
+
     function esComponenteValido(piscinaId) {
       return datos().keys().hasAll(['piscinaId', 'tipo', 'nombre', 'estado', 'fechaCreacion', 'fechaActualizacion']) &&
         datos().keys().hasOnly(['piscinaId', 'tipo', 'nombre', 'marca', 'modelo', 'numeroSerie',
@@ -190,7 +257,26 @@ service cloud.firestore {
           mesValido(datos().temporadaVerano.mesInicio) && mesValido(datos().temporadaVerano.mesFin))) &&
         (!('empresa' in datos()) || (
           datos().empresa is map &&
-          datos().empresa.keys().hasOnly(['nombre', 'cif', 'direccion', 'telefono', 'email', 'web'])));
+          datos().empresa.keys().hasOnly(['nombre', 'cif', 'direccion', 'telefono', 'email', 'web']))) &&
+        (!('checklistLimpieza' in datos()) || listaDeTextos(datos().checklistLimpieza, 40));
+    }
+
+    // Lista de como mucho `max` elementos. Las reglas no recorren listas: se comprueba el tamaño y
+    // el tipo del primero y el último; la app recorta cada texto a 120 caracteres.
+    function listaDeTextos(l, max) {
+      return l is list && l.size() <= max &&
+        (l.size() == 0 || (l[0] is string && l[0].size() <= 120 && l[l.size() - 1] is string &&
+          l[l.size() - 1].size() <= 120));
+    }
+
+    function esLimpiezaValida() {
+      let d = datos();
+      return d.keys().hasAll(['fecha', 'tecnicoId', 'tecnicoNombre', 'hecho', 'sinHacer']) &&
+        d.keys().hasOnly(['fecha', 'tecnicoId', 'tecnicoNombre', 'hecho', 'sinHacer']) &&
+        d.fecha is string && d.fecha.matches('^\\d{4}-\\d{2}-\\d{2}T.*') && d.fecha.size() <= 40 &&
+        d.tecnicoId is string && d.tecnicoId.size() <= 200 &&
+        d.tecnicoNombre is string && d.tecnicoNombre.size() > 0 && d.tecnicoNombre.size() <= 200 &&
+        listaDeTextos(d.hecho, 40) && listaDeTextos(d.sinHacer, 40);
     }
 
     function esPlantillaValida() {
@@ -309,8 +395,9 @@ service cloud.firestore {
     // (array-contains del email o clienteId == email): las reglas no filtran.
     match /piscinas/{piscinaId} {
       allow read: if esPersonal() || esTecnicoDe(resource.data) || esClienteDe(resource.data);
-      allow create, delete: if esPersonal();
-      allow update: if esPersonal() ||
+      allow create: if esPersonal() && formaPagoValida();
+      allow delete: if esPersonal();
+      allow update: if (esPersonal() && formaPagoValida()) ||
         (esTecnicoDe(resource.data) && cambiaSolo(['nivelCloro', 'pHAgua', 'ultimaLimpieza']));
 
       // Equipos de la piscina (filtro, bomba, clorador…)
@@ -328,6 +415,16 @@ service cloud.firestore {
           allow create: if (esPersonal() || esTecnicoDePiscina(piscinaId)) && esIntervencionValida();
           allow delete: if esPersonal();
         }
+      }
+
+      // Limpiezas registradas con su lista de pasos hechos y sin hacer. Quien la registra firma
+      // con su propio email; no se editan.
+      match /limpiezas/{limpiezaId} {
+        allow read: if puedeVerPiscina(piscinaId);
+        allow create: if (esPersonal() || esTecnicoDePiscina(piscinaId)) && esLimpiezaValida() &&
+          datos().tecnicoId == emailPropio() &&
+          exists(/databases/$(database)/documents/piscinas/$(piscinaId));
+        allow delete: if esPersonal();
       }
     }
 
@@ -365,14 +462,16 @@ service cloud.firestore {
     }
 
     match /tareas/{tareaId} {
-      allow read: if puedeVerPiscina(resource.data.get('piscinaId', ''));
-      allow create: if esPersonal() ||
-        (esTecnicoDePiscina(datos().get('piscinaId', '')) && datos().estado == 'pendiente');
-      // El técnico avanza el estado y escribe la resolución; facturar es cosa del personal.
-      allow update: if esPersonal() || (
-        esTecnicoDePiscina(resource.data.get('piscinaId', '')) &&
-        cambiaSolo(['estado', 'resolucion', 'fechaVencimiento']) &&
-        datos().estado in ['pendiente', 'en progreso', 'completada'] && resource.data.estado != 'facturado');
+      // El técnico asignado va primero: así se puede consultar where('tecnicoId', '==', email).
+      allow read: if esTecnicoAsignado() || puedeVerPiscina(resource.data.get('piscinaId', ''));
+      allow create: if esTareaValida() && (esPersonal() || (datos().estado == 'pendiente' && (
+        esTecnicoDePiscina(datos().get('piscinaId', '')) || esRepeticionDeTareaPropia(tareaId))));
+      // El técnico (de la piscina o asignado) avanza el estado, escribe la resolución y enlaza la
+      // siguiente repetición; asignar, cambiar la frecuencia y facturar es cosa del personal.
+      allow update: if esTareaValida() && (esPersonal() || (
+        (esTecnicoAsignado() || esTecnicoDePiscina(resource.data.get('piscinaId', ''))) &&
+        cambiaSolo(['estado', 'resolucion', 'fechaVencimiento', 'siguienteId']) && siguienteIdValido() &&
+        datos().estado in ['pendiente', 'en progreso', 'completada'] && resource.data.estado != 'facturado'));
       allow delete: if esPersonal();
     }
 

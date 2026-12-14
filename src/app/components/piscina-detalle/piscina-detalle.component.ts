@@ -11,7 +11,7 @@ import { InformesService } from '../../services/informes.service';
 import { InformePdfService } from '../../services/informe-pdf.service';
 import { PresupuestoPdfService } from '../../services/presupuesto-pdf.service';
 import { TareasService } from '../../services/tareas.service';
-import { Piscina } from '../../models/piscina';
+import { ETIQUETA_FORMA_PAGO, Piscina } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
 import { Presupuesto } from '../../models/presupuesto';
 import { Informe } from '../../models/informe';
@@ -41,10 +41,15 @@ import { ConfirmService } from '../../shared/ui/confirm.service';
 import { FormularioPiscinaComponent } from '../formulario-piscina/formulario-piscina.component';
 import { ComponentesPiscinaComponent } from '../componentes-piscina/componentes-piscina.component';
 import { CLASE_ESTADO_TAREA, CLASE_PRIORIDAD, ETIQUETA_ESTADO_TAREA } from '../home/home.component';
+import { Limpieza } from '../../models/limpieza';
+import { LimpiezasService } from '../../services/limpiezas.service';
 
-type Pestana = 'resumen' | 'componentes' | 'tareas' | 'presupuestos' | 'informe' | 'equipo';
+type Pestana = 'resumen' | 'componentes' | 'tareas' | 'limpiezas' | 'presupuestos' | 'informe' | 'equipo';
 
-const PESTANAS: Pestana[] = ['resumen', 'componentes', 'tareas', 'presupuestos', 'informe', 'equipo'];
+const PESTANAS: Pestana[] = ['resumen', 'componentes', 'tareas', 'limpiezas', 'presupuestos', 'informe', 'equipo'];
+
+/** Limpiezas que se cargan de cada vez en el historial. */
+const LIMPIEZAS_POR_PAGINA = 20;
 
 @Component({
   selector: 'app-piscina-detalle',
@@ -75,6 +80,7 @@ export class PiscinaDetalleComponent implements OnInit {
   private informePdf = inject(InformePdfService);
   private presupuestoPdf = inject(PresupuestoPdfService);
   private tareasService = inject(TareasService);
+  private limpiezasService = inject(LimpiezasService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
 
@@ -96,6 +102,8 @@ export class PiscinaDetalleComponent implements OnInit {
   cargando = signal(true);
   error = signal<string | null>(null);
 
+  protected readonly ETIQUETA_FORMA_PAGO = ETIQUETA_FORMA_PAGO;
+
   pestana = signal<Pestana>('resumen');
   modalEdicion = signal(false);
   modalQR = signal(false);
@@ -114,6 +122,12 @@ export class PiscinaDetalleComponent implements OnInit {
 
   tareas = signal<Tarea[]>([]);
   cargandoTareas = signal(false);
+
+  limpiezas = signal<Limpieza[]>([]);
+  cargandoLimpiezas = signal(false);
+  /** null hasta la primera carga: el historial se pide al abrir la pestaña. */
+  limiteLimpiezas = signal<number | null>(null);
+  hayMasLimpiezas = signal(false);
 
   tecnicos = signal<Usuario[]>([]);
   tecnicoSeleccionado = signal('');
@@ -143,6 +157,7 @@ export class PiscinaDetalleComponent implements OnInit {
     if (rol === 'administrador' || rol === 'gestor' || rol === 'tecnico') {
       visibles.push({ id: 'tareas', etiqueta: 'Tareas', contador: this.tareasAbiertas().length || undefined });
     }
+    visibles.push({ id: 'limpiezas', etiqueta: 'Limpiezas' });
     if (rol !== 'tecnico') {
       visibles.push({ id: 'presupuestos', etiqueta: 'Presupuestos', contador: this.presupuestos().length || undefined });
     }
@@ -207,6 +222,7 @@ export class PiscinaDetalleComponent implements OnInit {
 
     const tab = this.route.snapshot.queryParamMap.get('tab') as Pestana | null;
     if (tab && PESTANAS.includes(tab)) this.pestana.set(tab);
+    if (this.pestana() === 'limpiezas') this.limiteLimpiezas.set(LIMPIEZAS_POR_PAGINA);
 
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) return;
@@ -216,11 +232,16 @@ export class PiscinaDetalleComponent implements OnInit {
     this.cargarInforme(id);
     if (this.rol() !== 'tecnico') this.cargarPresupuestos(id);
     if (this.esInterno()) this.cargarTareas(id);
+    if (this.limiteLimpiezas() !== null) this.cargarLimpiezas(id);
     this.cargarTecnicos();
   }
 
   cambiarPestana(p: Pestana): void {
     this.pestana.set(p);
+    if (p === 'limpiezas' && this.limiteLimpiezas() === null && this.piscinaId) {
+      this.limiteLimpiezas.set(LIMPIEZAS_POR_PAGINA);
+      this.cargarLimpiezas(this.piscinaId);
+    }
     this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { tab: p === 'resumen' ? null : p },
@@ -314,6 +335,38 @@ export class PiscinaDetalleComponent implements OnInit {
         this.toast.error('No se pudieron cargar las tareas');
       },
     });
+  }
+
+  cargarLimpiezas(id: string): void {
+    const limite = this.limiteLimpiezas() ?? LIMPIEZAS_POR_PAGINA;
+    this.cargandoLimpiezas.set(true);
+    // Se pide una de más para saber si queda historial por enseñar.
+    this.limpiezasService.obtenerUltimas(id, limite + 1).subscribe({
+      next: lista => {
+        this.limpiezas.set(lista.slice(0, limite));
+        this.hayMasLimpiezas.set(lista.length > limite);
+        this.cargandoLimpiezas.set(false);
+      },
+      error: () => {
+        this.cargandoLimpiezas.set(false);
+        this.toast.error('No se pudo cargar el historial de limpiezas');
+      },
+    });
+  }
+
+  verMasLimpiezas(): void {
+    if (!this.piscinaId) return;
+    this.limiteLimpiezas.update(n => (n ?? 0) + LIMPIEZAS_POR_PAGINA);
+    this.cargarLimpiezas(this.piscinaId);
+  }
+
+  /** «lunes, 14 dic 2026 · 09:00» */
+  fechaHoraLimpieza(iso: string): string {
+    const d = aFecha(iso);
+    if (!d) return '—';
+    const fecha = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+    const hora = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    return `${fecha} · ${hora}`;
   }
 
   // ---------- Edición ----------

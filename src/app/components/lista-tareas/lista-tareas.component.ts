@@ -3,7 +3,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TareasService } from '../../services/tareas.service';
 import { PiscinasService } from '../../services/piscinas.service';
-import { Tarea } from '../../models/tarea';
+import { ETIQUETA_RECURRENCIA, RECURRENCIAS, Tarea } from '../../models/tarea';
+import { Usuario } from '../../models/usuario';
+import { UsuariosService } from '../../services/usuarios.service';
 import { Piscina } from '../../models/piscina';
 import { compararFechas, diasDesde, formatearFecha, hoyISO } from '../../utils/fechas';
 import { IconComponent } from '../../shared/ui/icon.component';
@@ -32,6 +34,7 @@ const SIGUIENTE_ESTADO: Record<string, Tarea['estado']> = {
 export class ListaTareasComponent implements OnInit {
   private tareasService = inject(TareasService);
   private piscinasService = inject(PiscinasService);
+  private usuariosService = inject(UsuariosService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
@@ -43,9 +46,12 @@ export class ListaTareasComponent implements OnInit {
   readonly formatearFecha = formatearFecha;
   readonly elementosPorPagina = 12;
   readonly prioridades: Tarea['prioridad'][] = ['baja', 'media', 'alta'];
+  readonly RECURRENCIAS = RECURRENCIAS;
+  readonly ETIQUETA_RECURRENCIA = ETIQUETA_RECURRENCIA;
 
   tareas = signal<Tarea[]>([]);
   piscinas = signal<Piscina[]>([]);
+  tecnicos = signal<Usuario[]>([]);
   cargando = signal(true);
   error = signal<string | null>(null);
 
@@ -85,7 +91,8 @@ export class ListaTareasComponent implements OnInit {
       return (
         t.descripcion.toLowerCase().includes(q) ||
         this.nombrePiscina(t.piscinaId).toLowerCase().includes(q) ||
-        (t.responsable ?? '').toLowerCase().includes(q)
+        (t.responsable ?? '').toLowerCase().includes(q) ||
+        (t.tecnicoId ?? '').toLowerCase().includes(q)
       );
     });
   });
@@ -104,7 +111,26 @@ export class ListaTareasComponent implements OnInit {
       next: p => this.piscinas.set(p.sort((a: Piscina, b: Piscina) => a.nombre.localeCompare(b.nombre, 'es'))),
       error: () => {},
     });
+    this.usuariosService.obtenerTecnicos().subscribe({
+      next: t => this.tecnicos.set(t.filter(u => u.estado !== 'inactivo').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))),
+      error: () => {},
+    });
     this.cargarTareas();
+  }
+
+  /** Técnicos para el desplegable: primero los asignados a la piscina elegida. */
+  tecnicosPara(piscinaId: string): { dePiscina: Usuario[]; otros: Usuario[] } {
+    const asignados = this.piscinas().find(p => p.id === piscinaId)?.tecnicosAsignados ?? [];
+    const todos = this.tecnicos();
+    return {
+      dePiscina: todos.filter(t => asignados.includes(t.uid)),
+      otros: todos.filter(t => !asignados.includes(t.uid)),
+    };
+  }
+
+  nombreTecnico(email: string | undefined): string {
+    if (!email) return '';
+    return this.tecnicos().find(t => t.uid === email)?.nombre ?? email;
   }
 
   cargarTareas(): void {
@@ -125,7 +151,7 @@ export class ListaTareasComponent implements OnInit {
   }
 
   nombrePiscina(id: string): string {
-    return this.nombres().get(id) ?? 'Sin piscina';
+    return this.nombres().get(id) ?? this.tareas().find(t => t.piscinaId === id)?.piscinaNombre ?? 'Sin piscina';
   }
 
   /** Días hasta el vencimiento; negativo si ya ha vencido. Solo para tareas abiertas. */
@@ -197,10 +223,14 @@ export class ListaTareasComponent implements OnInit {
     };
     this.guardando.set(true);
     try {
-      await this.tareasService.actualizarTarea(t.id, cambios);
-      this.actualizarLocal(t.id, cambios);
+      const siguiente = await this.tareasService.completarTarea(t, cambios);
+      this.actualizarLocal(t.id, { ...cambios, siguienteId: siguiente?.id ?? t.siguienteId });
+      if (siguiente) this.tareas.update(lista => [siguiente, ...lista]);
       this.aCompletar.set(null);
-      this.toast.ok('Tarea completada');
+      this.toast.ok(
+        'Tarea completada',
+        siguiente ? `La siguiente vence el ${formatearFecha(siguiente.fechaVencimiento)}.` : undefined,
+      );
     } catch {
       this.toast.error('No se pudo completar la tarea');
     } finally {
@@ -262,6 +292,8 @@ export class ListaTareasComponent implements OnInit {
       fechaCreacion: new Date().toISOString(),
       fechaVencimiento: hoyISO(),
       responsable: '',
+      tecnicoId: '',
+      recurrencia: null,
     };
   }
 
@@ -276,9 +308,15 @@ export class ListaTareasComponent implements OnInit {
     if (!this.nueva.piscinaId || !this.nueva.descripcion.trim() || !this.nueva.fechaVencimiento) return;
     this.guardando.set(true);
     try {
+      const tecnicoId = this.nueva.tecnicoId || undefined;
       await this.tareasService.agregarTarea({
         ...this.nueva,
         descripcion: this.nueva.descripcion.trim(),
+        piscinaNombre: this.nombrePiscina(this.nueva.piscinaId),
+        tecnicoId,
+        // Si hay técnico asignado, el responsable es él.
+        responsable: tecnicoId ? this.nombreTecnico(tecnicoId) : this.nueva.responsable?.trim() || undefined,
+        recurrencia: this.nueva.recurrencia || undefined,
         fechaCreacion: new Date().toISOString(),
       });
       this.modalNueva.set(false);

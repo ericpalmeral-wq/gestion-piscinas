@@ -44,6 +44,48 @@
       </section>
 
       <section class="card">
+        <header class="card-header"><h2>Lista de limpieza</h2></header>
+        <div class="card-body stack">
+          <p class="muted text-sm">
+            Lo que el técnico tiene que hacer en cada limpieza. Al registrarla aparece todo marcado y desmarca lo que no haya hecho.
+          </p>
+          <fieldset class="pasos">
+            <legend class="sr-only">Pasos de la limpieza</legend>
+            @if (form.checklistLimpieza.length) {
+              <ol>
+                @for (paso of form.checklistLimpieza; track $index; let i = $index; let primero = $first; let ultimo = $last) {
+                  <li>
+                    <label class="sr-only" [for]="'aj-paso-' + i">Paso {{ i + 1 }}</label>
+                    <input class="input" [id]="'aj-paso-' + i" [name]="'aj-paso-' + i" [(ngModel)]="form.checklistLimpieza[i]"
+                      [maxlength]="MAX_LONGITUD_PASO" placeholder="Ej.: Aspirar el fondo" autocomplete="off" />
+                    <div class="pasos-acc">
+                      <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="moverPaso(i, -1)" [disabled]="primero"
+                        [attr.aria-label]="'Subir paso ' + (i + 1)">
+                        <app-icon name="chevron-abajo" [size]="16" class="pasos-arriba" />
+                      </button>
+                      <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="moverPaso(i, 1)" [disabled]="ultimo"
+                        [attr.aria-label]="'Bajar paso ' + (i + 1)">
+                        <app-icon name="chevron-abajo" [size]="16" />
+                      </button>
+                      <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="quitarPaso(i)"
+                        [attr.aria-label]="'Quitar paso ' + (i + 1)">
+                        <app-icon name="cerrar" [size]="16" />
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="muted text-sm">Sin pasos: la limpieza se registrará sin lista.</p>
+            }
+            <button type="button" class="btn btn-sm" (click)="agregarPaso()" [disabled]="form.checklistLimpieza.length >= MAX_PASOS">
+              <app-icon name="mas" [size]="16" /> Añadir paso
+            </button>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="card">
         <header class="card-header"><h2>Fiscal</h2></header>
         <div class="card-body">
           <div class="field iva-field">

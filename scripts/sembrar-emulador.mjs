@@ -76,7 +76,7 @@ const PISCINAS = [
   {
     id: 'p-pinos', nombre: 'Comunidad Los Pinos', ubicacion: 'C/ Pinar 12, Alicante', tipo: 'comunidad',
     estado: 'abierta', capacidadLitros: 180000, profundidadMaxima: 2.2, nivelCloro: 1.2, pHAgua: 7.4,
-    horasFiltracion: 8, consumoSemanal: 12, algibonL: 5, bajaPHL: 3, cif: 'H03123456', cuota: 220,
+    horasFiltracion: 8, consumoSemanal: 12, algibonL: 5, bajaPHL: 3, cif: 'H03123456', cuota: 220, formaPago: 'banco',
     frecuenciaVerano: '2-semana', frecuenciaInvierno: '2-mes', ultimaLimpieza: iso(-2),
     tecnicosAsignados: ['tecnico@gestipool.test'], clienteNombre: 'Comunidad de Propietarios Los Pinos',
     observaciones: 'Llave del cuarto de máquinas en conserjería.',
@@ -84,7 +84,7 @@ const PISCINAS = [
   {
     id: 'p-martinez', nombre: 'Chalet Martínez', ubicacion: 'Urb. El Faro 4, San Juan', tipo: 'privada',
     estado: 'abierta', capacidadLitros: 45000, profundidadMaxima: 1.6, nivelCloro: 0.3, pHAgua: 8.1,
-    horasFiltracion: 6, consumoSemanal: 4, algibonL: 1, bajaPHL: 2, cif: '48123456Z', cuota: 95,
+    horasFiltracion: 6, consumoSemanal: 4, algibonL: 1, bajaPHL: 2, cif: '48123456Z', cuota: 95, formaPago: 'mano',
     frecuenciaVerano: '1-semana', frecuenciaInvierno: '1-mes', ultimaLimpieza: iso(-9),
     tecnicosAsignados: ['tecnico@gestipool.test'], clienteId: 'cliente@gestipool.test', clienteNombre: 'Ana Martínez',
   },
@@ -92,7 +92,7 @@ const PISCINAS = [
     id: 'p-residencial', nombre: 'Residencial Mediterráneo — Piscina grande de adultos con zona de hidromasaje',
     ubicacion: 'Av. de la Costa Blanca 145, bloque C, 03540 Playa de San Juan, Alicante', tipo: 'comunidad',
     estado: 'abierta', capacidadLitros: 420000, profundidadMaxima: 2.8, nivelCloro: 3.6, pHAgua: 7.0,
-    horasFiltracion: 12, consumoSemanal: 30, algibonL: 10, bajaPHL: 6, cif: 'H03999888', cuota: 480,
+    horasFiltracion: 12, consumoSemanal: 30, algibonL: 10, bajaPHL: 6, cif: 'H03999888', cuota: 480, formaPago: 'banco',
     frecuenciaVerano: '2-semana', frecuenciaInvierno: '1-semana', ultimaLimpieza: iso(-1),
     tecnicosAsignados: ['tecnico@gestipool.test', 'tecnico2@gestipool.test'], clienteNombre: 'Residencial Mediterráneo',
   },
@@ -126,6 +126,9 @@ const TAREAS = [
   { piscinaId: 'p-residencial', descripcion: 'Reponer flotadores rotos en la corchera', estado: 'pendiente', prioridad: 'baja', fechaVencimiento: dia(10) },
   { piscinaId: 'p-garcia', descripcion: 'Limpieza de fondo tras tormenta', estado: 'completada', prioridad: 'media', fechaVencimiento: dia(-5), responsable: 'Marcos Ruiz', resolucion: 'Fondo aspirado y skimmers limpios.' },
   { piscinaId: 'p-pinos', descripcion: 'Cambio de arena del filtro', estado: 'facturado', prioridad: 'media', fechaVencimiento: dia(-40), responsable: 'Laura Técnica', resolucion: 'Arena sustituida (150 kg).' },
+  // Recurrentes y asignadas: Marcos no lleva Los Pinos, pero ve la suya en «Mis tareas».
+  { piscinaId: 'p-pinos', piscinaNombre: 'Comunidad Los Pinos', descripcion: 'Contralavado del filtro', estado: 'pendiente', prioridad: 'media', fechaVencimiento: dia(2), responsable: 'Marcos Ruiz', tecnicoId: 'tecnico2@gestipool.test', recurrencia: 'semanal' },
+  { piscinaId: 'p-martinez', descripcion: 'Revisión mensual del clorador', estado: 'pendiente', prioridad: 'baja', fechaVencimiento: dia(-1), responsable: 'Laura Técnica', tecnicoId: 'tecnico@gestipool.test', recurrencia: 'mensual' },
 ].map((t, i) => ({ fechaCreacion: iso(-15 + i), ...t }));
 
 const lineasInforme = estados =>
@@ -208,6 +211,24 @@ async function main() {
       valorMedioPh: 0, valorMinimoPh: 0, valorMaximoPh: 0, valorMedioDesinfectante: 0, valorMinimoDesinfectante: 0, valorMaximoDesinfectante: 0 },
     fechaCreacion: iso(-30), fechaActualizacion: iso(-1),
   });
+
+  console.log('Historial de limpiezas…');
+  const PASOS = ['Limpiar los cestillos de los skimmers', 'Limpiar el prefiltro de la bomba', 'Pasar el recogehojas por la superficie',
+    'Cepillar paredes y línea de flotación', 'Aspirar el fondo', 'Contralavado y enjuague del filtro', 'Medir y ajustar cloro y pH',
+    'Limpiar el borde y la playa'];
+  const limpieza = (dias, tecnicoId, tecnicoNombre, sinHacer = []) => ({
+    fecha: iso(dias, 9), tecnicoId, tecnicoNombre,
+    hecho: PASOS.filter(p => !sinHacer.includes(p)), sinHacer,
+  });
+  const LIMPIEZAS = {
+    'p-pinos': [limpieza(-2, 'tecnico@gestipool.test', 'Laura Técnica'),
+      limpieza(-16, 'tecnico@gestipool.test', 'Laura Técnica', ['Contralavado y enjuague del filtro']),
+      limpieza(-30, 'tecnico2@gestipool.test', 'Marcos Ruiz')],
+    'p-martinez': [limpieza(-9, 'tecnico@gestipool.test', 'Laura Técnica', ['Aspirar el fondo', 'Limpiar el borde y la playa'])],
+  };
+  for (const [piscinaId, lista] of Object.entries(LIMPIEZAS)) {
+    for (const [i, l] of lista.entries()) await escribir(`piscinas/${piscinaId}/limpiezas/l-${i + 1}`, l);
+  }
 
   console.log('Tareas, informes y presupuestos…');
   for (const [i, t] of TAREAS.entries()) await escribir(`tareas/t-${i + 1}`, t);

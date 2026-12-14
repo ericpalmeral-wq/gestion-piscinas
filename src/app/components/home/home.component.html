@@ -87,6 +87,7 @@
           @if (teselas().length) {
             <div class="mosaic">
               @for (t of teselas(); track t.piscina.id; let i = $index) {
+                <div class="tile-slot" [style.--i]="i">
                 <a
                   class="tile"
                   [class.tile-warn]="t.estado === 'warn'"
@@ -105,6 +106,11 @@
                     }
                   </span>
                 </a>
+                <button type="button" class="tile-add" (click)="abrirModalTarea(t.piscina)"
+                  [attr.aria-label]="'Nueva tarea en ' + t.piscina.nombre" [attr.title]="'Nueva tarea en ' + t.piscina.nombre">
+                  <app-icon name="mas" [size]="16" />
+                </button>
+                </div>
               }
             </div>
           } @else {
@@ -130,6 +136,25 @@
               <div>
                 <dt>Tareas abiertas</dt>
                 <dd class="num">{{ tareasAbiertas().length }}</dd>
+              </div>
+              <div class="cuotas-split">
+                <dt class="sr-only">Cuotas al mes por forma de pago</dt>
+                <dd>
+                  <span class="cuotas-label">Bancario</span>
+                  <span class="num nowrap">{{ cuotasPorPago().banco | number: '1.0-0' }} €</span>
+                </dd>
+                <dd>
+                  <span class="cuotas-label">En mano</span>
+                  <span class="num nowrap">{{ cuotasPorPago().mano | number: '1.0-0' }} €</span>
+                </dd>
+                @if (cuotasPorPago().sin > 0) {
+                  <dd>
+                    <a class="cuotas-sin" routerLink="/piscinas" [queryParams]="{ pago: 'sin' }">
+                      <span class="cuotas-label">Sin indicar</span>
+                      <span class="num nowrap">{{ cuotasPorPago().sin | number: '1.0-0' }} €</span>
+                    </a>
+                  </dd>
+                }
               </div>
             </dl>
             <div class="products">
@@ -382,6 +407,39 @@
           </div>
         </section>
       }
+      <section class="section" aria-labelledby="mis-tareas">
+        <div class="section-head">
+          <h2 id="mis-tareas" class="section-title">Mis tareas <span class="muted num">{{ misTareasAbiertas().length }}</span></h2>
+        </div>
+        <div class="card">
+          <div class="card-body">
+            @if (misTareasAbiertas().length) {
+              <ul class="rows" role="list">
+                @for (t of misTareasAbiertas(); track t.id) {
+                  <li>
+                    <button type="button" class="row" (click)="abrirDetalleTarea(t)">
+                      <span class="row-main">
+                        <strong>{{ t.descripcion }}</strong>
+                        <span class="muted text-sm">
+                          {{ nombrePiscina(t.piscinaId) }} ·
+                          <span [class.txt-bad]="(diasParaVencer(t) ?? 1) < 0" [class.txt-warn]="diasParaVencer(t) === 0">vence {{ fechaRelativa(t.fechaVencimiento) }}</span>
+                          @if (t.recurrencia) {
+                            · <app-icon name="repetir" [size]="12" /> {{ ETIQUETA_RECURRENCIA[t.recurrencia].toLowerCase() }}
+                          }
+                        </span>
+                      </span>
+                      <span [class]="'badge ' + CLASE_ESTADO_TAREA[t.estado]">{{ ETIQUETA_ESTADO_TAREA[t.estado] }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted text-sm">No tienes tareas asignadas pendientes.</p>
+            }
+          </div>
+        </div>
+      </section>
+
       <section class="section" aria-labelledby="mis-piscinas">
         <div class="section-head">
           <h2 id="mis-piscinas" class="section-title">Mis piscinas <span class="muted num">{{ piscinasDelTecnico().length }}</span></h2>
@@ -395,6 +453,7 @@
         @if (teselasTecnico().length) {
           <div class="mosaic mosaic-tecnico">
             @for (t of teselasTecnico(); track t.piscina.id; let i = $index) {
+              <div class="tile-slot" [style.--i]="i">
               <button
                 type="button"
                 class="tile"
@@ -408,6 +467,11 @@
                 <span class="tile-name">{{ t.piscina.nombre }}</span>
                 <span class="tile-meta">Limpia {{ fechaRelativa(t.piscina.ultimaLimpieza) }}</span>
               </button>
+              <button type="button" class="tile-add" (click)="abrirModalTarea(t.piscina)"
+                [attr.aria-label]="'Nueva tarea en ' + t.piscina.nombre" [attr.title]="'Nueva tarea en ' + t.piscina.nombre">
+                <app-icon name="mas" [size]="16" />
+              </button>
+              </div>
             }
           </div>
           <p class="muted text-sm">Toca una piscina para registrar parámetros, limpieza o tareas.</p>
@@ -515,7 +579,7 @@
                 <li class="row row-static">
                   <span class="row-main">
                     <strong>{{ t.descripcion }}</strong>
-                    <span class="muted text-sm">Vence {{ formatearFecha(t.fechaVencimiento) }} · prioridad {{ t.prioridad }}</span>
+                    <span class="muted text-sm">Vence {{ formatearFecha(t.fechaVencimiento) }} · prioridad {{ t.prioridad }}@if (t.recurrencia) { · {{ ETIQUETA_RECURRENCIA[t.recurrencia].toLowerCase() }}}@if (t.responsable) { · {{ t.responsable }}}</span>
                   </span>
                   @if (t.estado === 'pendiente' || t.estado === 'en progreso') {
                     <button type="button" class="btn btn-sm" (click)="avanzarEstadoTarea(t)">
@@ -540,7 +604,40 @@
             <strong class="clean-date">{{ formatearFecha(p.ultimaLimpieza, 'Sin registrar') }}</strong>
             <span class="muted text-sm">{{ fechaRelativa(p.ultimaLimpieza) }}</span>
           </div>
-          <button type="button" class="btn btn-primary btn-block" (click)="registrarLimpiezaHoy()" [disabled]="actualizandoPiscina() === p.id">
+          @if (ultimaLimpiezaRegistrada(); as u) {
+            @if (u.sinHacer.length) {
+              <div class="notice notice-warn">
+                <app-icon name="aviso" [size]="18" />
+                <span>
+                  La última vez ({{ u.tecnicoNombre }}) quedó sin hacer:
+                  <strong>{{ u.sinHacer.join(', ') }}</strong>.
+                </span>
+              </div>
+            }
+          }
+
+          @if (checklistLimpieza().length) {
+            <fieldset class="clean-list">
+              <legend class="clean-list-head">
+                <span class="label">Qué has hecho hoy</span>
+                <span class="muted text-sm num">{{ numPasosHechos() }} de {{ checklistLimpieza().length }}</span>
+              </legend>
+              <ul role="list">
+                @for (paso of checklistLimpieza(); track paso) {
+                  <li>
+                    <label class="check clean-step" [class.is-off]="!pasosHechos().has(paso)">
+                      <input type="checkbox" [checked]="pasosHechos().has(paso)" (change)="alternarPaso(paso)"
+                        [disabled]="actualizandoPiscina() === p.id" />
+                      <span>{{ paso }}</span>
+                    </label>
+                  </li>
+                }
+              </ul>
+            </fieldset>
+          }
+
+          <button type="button" class="btn btn-primary btn-block" (click)="registrarLimpiezaHoy()"
+            [disabled]="actualizandoPiscina() === p.id || (checklistLimpieza().length > 0 && numPasosHechos() === 0)">
             <app-icon name="check" [size]="18" />
             {{ actualizandoPiscina() === p.id ? 'Guardando…' : 'Registrar limpieza de hoy' }}
           </button>
@@ -579,10 +676,50 @@
         <input id="nt-fecha" name="fechaVencimiento" type="date" class="input" [(ngModel)]="nuevaTarea.fechaVencimiento" [disabled]="guardandoTarea()" />
       </div>
     </div>
-    <div class="field">
-      <label class="label" for="nt-resp">Responsable</label>
-      <input id="nt-resp" name="responsable" class="input" [(ngModel)]="nuevaTarea.responsable" [disabled]="guardandoTarea()" />
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="nt-rec">Se repite</label>
+        <select id="nt-rec" name="recurrencia" class="select" [(ngModel)]="nuevaTarea.recurrencia" [disabled]="guardandoTarea()">
+          <option [ngValue]="null">No, una sola vez</option>
+          @for (r of RECURRENCIAS; track r.valor) {
+            <option [ngValue]="r.valor">{{ r.etiqueta }}</option>
+          }
+        </select>
+      </div>
+      @if (rol() !== 'tecnico') {
+        <div class="field">
+          <label class="label" for="nt-tec">Técnico asignado</label>
+          <select id="nt-tec" name="tecnico" class="select" [(ngModel)]="nuevaTarea.tecnicoId" [disabled]="guardandoTarea()">
+            <option value="">Sin asignar</option>
+            @if (tecnicosParaTarea(); as grupos) {
+              @if (grupos.dePiscina.length) {
+                <optgroup label="De esta piscina">
+                  @for (t of grupos.dePiscina; track t.uid) {
+                    <option [value]="t.uid">{{ t.nombre }}</option>
+                  }
+                </optgroup>
+              }
+              @if (grupos.otros.length) {
+                <optgroup [label]="grupos.dePiscina.length ? 'Otros técnicos' : 'Técnicos'">
+                  @for (t of grupos.otros; track t.uid) {
+                    <option [value]="t.uid">{{ t.nombre }}</option>
+                  }
+                </optgroup>
+              }
+            }
+          </select>
+        </div>
+      }
     </div>
+    @if (rol() !== 'tecnico' && !nuevaTarea.tecnicoId) {
+      <div class="field">
+        <label class="label" for="nt-resp">Responsable</label>
+        <input id="nt-resp" name="responsable" class="input" [(ngModel)]="nuevaTarea.responsable" [disabled]="guardandoTarea()" placeholder="Opcional" />
+      </div>
+    }
+    @if (nuevaTarea.recurrencia) {
+      <span class="hint">Al completarla se creará la siguiente automáticamente.</span>
+    }
   </form>
   <div modal-footer>
     <button type="button" class="btn" (click)="cerrarModalTarea()" [disabled]="guardandoTarea()">Cancelar</button>
@@ -620,7 +757,10 @@
         <div><dt>Vence</dt><dd>{{ formatearFecha(t.fechaVencimiento) }}</dd></div>
         <div><dt>Creada</dt><dd>{{ formatearFecha(t.fechaCreacion) }}</dd></div>
         @if (t.responsable) {
-          <div><dt>Responsable</dt><dd>{{ t.responsable }}</dd></div>
+          <div><dt>{{ t.tecnicoId ? 'Técnico' : 'Responsable' }}</dt><dd>{{ t.responsable }}</dd></div>
+        }
+        @if (t.recurrencia) {
+          <div><dt>Se repite</dt><dd>{{ ETIQUETA_RECURRENCIA[t.recurrencia] }}</dd></div>
         }
       </dl>
       @if (t.resolucion) {
