@@ -11,6 +11,7 @@
 /* Disposición del panel */
 .dash {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
   align-items: start;
 }
@@ -220,7 +221,7 @@ button.row:hover strong {
 }
 @media (max-width: 480px) {
   .mosaic-tecnico {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .mosaic-tecnico .tile {
     aspect-ratio: 4 / 3;
