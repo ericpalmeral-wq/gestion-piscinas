@@ -23,7 +23,12 @@ export interface Ajustes {
   iva: number;
   temporadaVerano: TemporadaVerano;
   empresa: DatosEmpresa;
+  /** Pasos que el técnico marca al registrar una limpieza. */
+  checklistLimpieza: string[];
 }
+
+export const MAX_PASOS_LIMPIEZA = 40;
+export const MAX_LONGITUD_PASO = 120;
 
 const DOC_PATH = 'configuracion/global';
 
@@ -38,7 +43,33 @@ export const AJUSTES_POR_DEFECTO: Ajustes = {
     email: 'ejlpiscinas@gmail.com',
     web: '',
   },
+  checklistLimpieza: [
+    'Limpiar los cestillos de los skimmers',
+    'Limpiar el prefiltro de la bomba',
+    'Pasar el recogehojas por la superficie',
+    'Cepillar paredes y línea de flotación',
+    'Aspirar el fondo',
+    'Contralavado y enjuague del filtro',
+    'Medir y ajustar cloro y pH',
+    'Limpiar el borde y la playa',
+  ],
 };
+
+/** Quita pasos vacíos o repetidos y recorta los demás. */
+export function limpiarChecklist(pasos: unknown): string[] {
+  if (!Array.isArray(pasos)) return [];
+  const vistos = new Set<string>();
+  const resultado: string[] = [];
+  for (const p of pasos) {
+    if (typeof p !== 'string') continue;
+    const texto = p.trim().slice(0, MAX_LONGITUD_PASO);
+    const clave = texto.toLowerCase();
+    if (!texto || vistos.has(clave)) continue;
+    vistos.add(clave);
+    resultado.push(texto);
+  }
+  return resultado.slice(0, MAX_PASOS_LIMPIEZA);
+}
 
 /** Completa con valores por defecto lo que falte en el documento guardado. */
 export function normalizarAjustes(datos: Partial<Ajustes> | undefined | null): Ajustes {
@@ -47,6 +78,10 @@ export function normalizarAjustes(datos: Partial<Ajustes> | undefined | null): A
     iva: typeof d.iva === 'number' ? d.iva : AJUSTES_POR_DEFECTO.iva,
     temporadaVerano: { ...AJUSTES_POR_DEFECTO.temporadaVerano, ...(d.temporadaVerano ?? {}) },
     empresa: { ...AJUSTES_POR_DEFECTO.empresa, ...(d.empresa ?? {}) },
+    // Si nunca se ha guardado, la lista por defecto; si se guardó vacía, se respeta.
+    checklistLimpieza: Array.isArray(d.checklistLimpieza)
+      ? limpiarChecklist(d.checklistLimpieza)
+      : [...AJUSTES_POR_DEFECTO.checklistLimpieza],
   };
 }
 

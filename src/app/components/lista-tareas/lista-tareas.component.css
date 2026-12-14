@@ -16,9 +16,18 @@
   text-underline-offset: 3px;
 }
 .lt-sub {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
   font-size: var(--fs-sm);
   color: var(--ink-3);
+}
+
+.lt-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .lt-pool {
   color: var(--ink-2);

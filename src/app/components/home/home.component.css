@@ -216,6 +216,41 @@ button.row:hover strong {
   font-size: var(--fs-xl);
   font-weight: var(--fw-black);
 }
+.clean-list {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.clean-list-head {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-1);
+  padding: 0;
+  margin-bottom: 4px;
+}
+.clean-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.clean-list li + li {
+  border-top: 1px solid var(--line);
+}
+.clean-step {
+  display: flex;
+  width: 100%;
+  padding: 0 var(--s-2);
+  font-weight: var(--fw-regular);
+}
+.clean-step.is-off span {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
 
 /* Cliente */
 .client-head {

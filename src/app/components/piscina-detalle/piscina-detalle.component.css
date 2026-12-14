@@ -176,6 +176,75 @@
   margin-top: var(--s-1);
 }
 
+/* Historial de limpiezas */
+.pd-clean {
+  padding: 0;
+}
+.pd-clean.has-pending {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+.pd-clean summary {
+  cursor: pointer;
+  list-style: none;
+}
+.pd-clean summary::-webkit-details-marker {
+  display: none;
+}
+.pd-clean-date::first-letter {
+  text-transform: uppercase;
+}
+.pd-clean-badges {
+  flex-shrink: 0;
+  align-items: center;
+}
+.pd-clean-chev {
+  color: var(--ink-3);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.pd-clean[open] .pd-clean-chev {
+  transform: rotate(90deg);
+}
+.pd-clean-body {
+  padding: 0 var(--s-2) 14px;
+  border-top: 1px solid var(--line);
+}
+.pd-clean-label {
+  margin: 12px 0 4px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pd-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+.pd-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.pd-steps li app-icon {
+  color: var(--ok-text);
+}
+.pd-steps li.is-pending {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+.pd-steps li.is-pending app-icon {
+  color: var(--warn-text);
+}
+.pd-more {
+  align-self: center;
+}
+
 @media (max-width: 640px) {
   .pd-row {
     flex-direction: column;

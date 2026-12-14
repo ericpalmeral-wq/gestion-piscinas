@@ -31,3 +31,50 @@
 .iva-field {
   max-width: 200px;
 }
+
+.pasos {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pasos ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  counter-reset: paso;
+}
+.pasos li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  counter-increment: paso;
+}
+.pasos li::before {
+  content: counter(paso);
+  flex: none;
+  width: 20px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  text-align: right;
+}
+.pasos .input {
+  flex: 1;
+  min-width: 0;
+}
+.pasos > .btn {
+  align-self: flex-start;
+}
+.pasos-acc {
+  display: flex;
+  flex: none;
+}
+.pasos-arriba {
+  transform: rotate(180deg);
+}

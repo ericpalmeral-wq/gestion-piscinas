@@ -211,7 +211,7 @@
                         <span class="pd-row-title">{{ t.descripcion }}</span>
                         <span class="pd-row-meta">
                           Vence {{ formatearFecha(t.fechaVencimiento) }}
-                          @if (t.responsable) { · {{ t.responsable }} }
+                          @if (t.responsable) { · {{ t.responsable }} }@if (t.recurrencia) { · se repite }
                         </span>
                       </span>
                       <span class="cluster pd-row-badges">
@@ -244,6 +244,77 @@
                     }
                   </ul>
                 </details>
+              }
+            }
+          </section>
+        }
+
+        <!-- ============ LIMPIEZAS ============ -->
+        @case ('limpiezas') {
+          <section class="stack">
+            <div class="section-head">
+              <h2 class="section-title">Historial de limpiezas</h2>
+              <span class="muted text-sm">Última: {{ formatearFecha(p.ultimaLimpieza, 'sin registrar') }}</span>
+            </div>
+
+            @if (cargandoLimpiezas() && limpiezas().length === 0) {
+              <div class="skeleton skeleton-block" style="height: 120px"></div>
+            } @else if (limpiezas().length === 0) {
+              <div class="card">
+                <app-empty-state icono="brillo" titulo="Sin limpiezas registradas"
+                  texto="Cuando el técnico registre una limpieza desde su inicio, aparecerá aquí con lo que hizo y lo que quedó pendiente." />
+              </div>
+            } @else {
+              <ul class="pd-list" role="list">
+                @for (l of limpiezas(); track l.id) {
+                  <li>
+                    <details class="card pd-clean" [class.has-pending]="l.sinHacer.length">
+                      <summary class="pd-row">
+                        <span class="pd-row-main">
+                          <span class="pd-row-title pd-clean-date">{{ fechaHoraLimpieza(l.fecha) }}</span>
+                          <span class="pd-row-meta">{{ l.tecnicoNombre }}</span>
+                        </span>
+                        <span class="cluster pd-clean-badges">
+                          @if (l.sinHacer.length) {
+                            <span class="badge badge-warn">{{ l.sinHacer.length }} sin hacer</span>
+                          } @else if (l.hecho.length) {
+                            <span class="badge badge-ok">Completa</span>
+                          }
+                          @if (l.hecho.length + l.sinHacer.length) {
+                            <span class="muted text-sm num">{{ l.hecho.length }}/{{ l.hecho.length + l.sinHacer.length }}</span>
+                          }
+                          <app-icon name="chevron-der" [size]="16" class="pd-clean-chev" />
+                        </span>
+                      </summary>
+                      <div class="pd-clean-body">
+                        @if (l.sinHacer.length) {
+                          <p class="pd-clean-label">Sin hacer</p>
+                          <ul class="pd-steps" role="list">
+                            @for (paso of l.sinHacer; track paso) {
+                              <li class="is-pending"><app-icon name="cerrar" [size]="14" /> {{ paso }}</li>
+                            }
+                          </ul>
+                        }
+                        @if (l.hecho.length) {
+                          <p class="pd-clean-label">Hecho</p>
+                          <ul class="pd-steps" role="list">
+                            @for (paso of l.hecho; track paso) {
+                              <li><app-icon name="check" [size]="14" /> {{ paso }}</li>
+                            }
+                          </ul>
+                        }
+                        @if (!l.hecho.length && !l.sinHacer.length) {
+                          <p class="muted text-sm">Registrada sin lista de pasos.</p>
+                        }
+                      </div>
+                    </details>
+                  </li>
+                }
+              </ul>
+              @if (hayMasLimpiezas()) {
+                <button type="button" class="btn pd-more" (click)="verMasLimpiezas()" [disabled]="cargandoLimpiezas()">
+                  {{ cargandoLimpiezas() ? 'Cargando…' : 'Ver limpiezas anteriores' }}
+                </button>
               }
             }
           </section>

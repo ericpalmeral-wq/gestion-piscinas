@@ -73,6 +73,7 @@ import {
   BookCheck,
   CalendarClock,
   Sparkles,
+  Repeat,
 } from 'lucide-angular';
 
 const ICONOS = {
@@ -147,6 +148,7 @@ const ICONOS = {
   'libro-check': BookCheck,
   'calendario-reloj': CalendarClock,
   brillo: Sparkles,
+  repetir: Repeat,
 } satisfies Record<string, LucideIconData>;
 
 export type NombreIcono = keyof typeof ICONOS;

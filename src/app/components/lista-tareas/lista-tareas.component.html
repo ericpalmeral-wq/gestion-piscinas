@@ -75,8 +75,17 @@
             <tr>
               <td class="cell-primary" data-label="Tarea">
                 <a class="lt-title" [routerLink]="['/tareas', t.id]">{{ t.descripcion }}</a>
-                @if (t.responsable) {
-                  <span class="lt-sub">{{ t.responsable }}</span>
+                @if (t.tecnicoId || t.responsable || t.recurrencia) {
+                  <span class="lt-sub">
+                    @if (t.tecnicoId) {
+                      <span class="lt-rec"><app-icon name="herramienta" [size]="13" /> {{ nombreTecnico(t.tecnicoId) }}</span>
+                    } @else if (t.responsable) {
+                      {{ t.responsable }}
+                    }
+                    @if (t.recurrencia) {
+                      <span class="lt-rec"><app-icon name="repetir" [size]="13" /> {{ ETIQUETA_RECURRENCIA[t.recurrencia] }}</span>
+                    }
+                  </span>
                 }
               </td>
               <td data-label="Piscina">
@@ -171,9 +180,47 @@
         <input id="nt-fecha" type="date" class="input" name="vence" [(ngModel)]="nueva.fechaVencimiento" />
       </div>
       <div class="field">
-        <label class="label" for="nt-resp">Responsable</label>
-        <input id="nt-resp" class="input" name="responsable" [(ngModel)]="nueva.responsable" />
+        <label class="label" for="nt-rec">Se repite</label>
+        <select id="nt-rec" class="select" name="recurrencia" [(ngModel)]="nueva.recurrencia">
+          <option [ngValue]="null">No, una sola vez</option>
+          @for (r of RECURRENCIAS; track r.valor) {
+            <option [ngValue]="r.valor">{{ r.etiqueta }}</option>
+          }
+        </select>
       </div>
+    </div>
+    @if (nueva.recurrencia) {
+      <span class="hint">Al completarla se creará la siguiente, con el mismo técnico.</span>
+    }
+    <div class="form-grid">
+      <div class="field">
+        <label class="label" for="nt-tec">Técnico asignado</label>
+        <select id="nt-tec" class="select" name="tecnico" [(ngModel)]="nueva.tecnicoId">
+          <option value="">Sin asignar</option>
+          @if (tecnicosPara(nueva.piscinaId); as grupos) {
+            @if (grupos.dePiscina.length) {
+              <optgroup label="De esta piscina">
+                @for (t of grupos.dePiscina; track t.uid) {
+                  <option [value]="t.uid">{{ t.nombre }}</option>
+                }
+              </optgroup>
+            }
+            @if (grupos.otros.length) {
+              <optgroup [label]="grupos.dePiscina.length ? 'Otros técnicos' : 'Técnicos'">
+                @for (t of grupos.otros; track t.uid) {
+                  <option [value]="t.uid">{{ t.nombre }}</option>
+                }
+              </optgroup>
+            }
+          }
+        </select>
+      </div>
+      @if (!nueva.tecnicoId) {
+        <div class="field">
+          <label class="label" for="nt-resp">Responsable</label>
+          <input id="nt-resp" class="input" name="responsable" [(ngModel)]="nueva.responsable" placeholder="Opcional" />
+        </div>
+      }
     </div>
   </form>
   <div modal-footer>

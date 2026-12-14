@@ -50,6 +50,15 @@ export function hoyISO(fecha = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Suma días o meses a una fecha; con meses, el 31 pasa al último día del mes si no existe. */
+export function sumarPeriodo(fecha: Date, cantidad: number, unidad: 'dias' | 'meses'): Date {
+  if (unidad === 'dias') return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate() + cantidad);
+  const destino = new Date(fecha.getFullYear(), fecha.getMonth() + cantidad, 1);
+  const ultimoDia = new Date(destino.getFullYear(), destino.getMonth() + 1, 0).getDate();
+  destino.setDate(Math.min(fecha.getDate(), ultimoDia));
+  return destino;
+}
+
 export function aInputFecha(valor: Date | string | null | undefined): string {
   const d = aFecha(valor);
   return d ? hoyISO(d) : '';

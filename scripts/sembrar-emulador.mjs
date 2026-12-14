@@ -126,6 +126,9 @@ const TAREAS = [
   { piscinaId: 'p-residencial', descripcion: 'Reponer flotadores rotos en la corchera', estado: 'pendiente', prioridad: 'baja', fechaVencimiento: dia(10) },
   { piscinaId: 'p-garcia', descripcion: 'Limpieza de fondo tras tormenta', estado: 'completada', prioridad: 'media', fechaVencimiento: dia(-5), responsable: 'Marcos Ruiz', resolucion: 'Fondo aspirado y skimmers limpios.' },
   { piscinaId: 'p-pinos', descripcion: 'Cambio de arena del filtro', estado: 'facturado', prioridad: 'media', fechaVencimiento: dia(-40), responsable: 'Laura Técnica', resolucion: 'Arena sustituida (150 kg).' },
+  // Recurrentes y asignadas: Marcos no lleva Los Pinos, pero ve la suya en «Mis tareas».
+  { piscinaId: 'p-pinos', piscinaNombre: 'Comunidad Los Pinos', descripcion: 'Contralavado del filtro', estado: 'pendiente', prioridad: 'media', fechaVencimiento: dia(2), responsable: 'Marcos Ruiz', tecnicoId: 'tecnico2@gestipool.test', recurrencia: 'semanal' },
+  { piscinaId: 'p-martinez', descripcion: 'Revisión mensual del clorador', estado: 'pendiente', prioridad: 'baja', fechaVencimiento: dia(-1), responsable: 'Laura Técnica', tecnicoId: 'tecnico@gestipool.test', recurrencia: 'mensual' },
 ].map((t, i) => ({ fechaCreacion: iso(-15 + i), ...t }));
 
 const lineasInforme = estados =>
@@ -208,6 +211,24 @@ async function main() {
       valorMedioPh: 0, valorMinimoPh: 0, valorMaximoPh: 0, valorMedioDesinfectante: 0, valorMinimoDesinfectante: 0, valorMaximoDesinfectante: 0 },
     fechaCreacion: iso(-30), fechaActualizacion: iso(-1),
   });
+
+  console.log('Historial de limpiezas…');
+  const PASOS = ['Limpiar los cestillos de los skimmers', 'Limpiar el prefiltro de la bomba', 'Pasar el recogehojas por la superficie',
+    'Cepillar paredes y línea de flotación', 'Aspirar el fondo', 'Contralavado y enjuague del filtro', 'Medir y ajustar cloro y pH',
+    'Limpiar el borde y la playa'];
+  const limpieza = (dias, tecnicoId, tecnicoNombre, sinHacer = []) => ({
+    fecha: iso(dias, 9), tecnicoId, tecnicoNombre,
+    hecho: PASOS.filter(p => !sinHacer.includes(p)), sinHacer,
+  });
+  const LIMPIEZAS = {
+    'p-pinos': [limpieza(-2, 'tecnico@gestipool.test', 'Laura Técnica'),
+      limpieza(-16, 'tecnico@gestipool.test', 'Laura Técnica', ['Contralavado y enjuague del filtro']),
+      limpieza(-30, 'tecnico2@gestipool.test', 'Marcos Ruiz')],
+    'p-martinez': [limpieza(-9, 'tecnico@gestipool.test', 'Laura Técnica', ['Aspirar el fondo', 'Limpiar el borde y la playa'])],
+  };
+  for (const [piscinaId, lista] of Object.entries(LIMPIEZAS)) {
+    for (const [i, l] of lista.entries()) await escribir(`piscinas/${piscinaId}/limpiezas/l-${i + 1}`, l);
+  }
 
   console.log('Tareas, informes y presupuestos…');
   for (const [i, t] of TAREAS.entries()) await escribir(`tareas/t-${i + 1}`, t);
