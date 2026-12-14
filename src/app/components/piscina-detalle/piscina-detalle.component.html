@@ -156,6 +156,7 @@
                     <div><dt>CIF / NIF</dt><dd>{{ p.cif || '—' }}</dd></div>
                     @if (esAdmin()) {
                       <div><dt>Cuota</dt><dd class="tnum">{{ formatearEuros(p.cuota ?? 0) }} / mes</dd></div>
+                      <div><dt>Pago</dt><dd>{{ p.formaPago ? ETIQUETA_FORMA_PAGO[p.formaPago] : 'Sin indicar' }}</dd></div>
                     }
                     <div><dt>Apertura</dt><dd>{{ formatearFecha(p.fechaApertura, 'Sin fecha') }}</dd></div>
                     <div><dt>Cierre</dt><dd>{{ formatearFecha(p.fechaCierre, 'Sin fecha') }}</dd></div>

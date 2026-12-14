@@ -14,6 +14,7 @@ import { limpiezaVencida, temporadaActual } from '../../utils/temporada';
 import { ControlDiarioAgua } from '../../models/libro';
 import { Limpieza } from '../../models/limpieza';
 import { LimpiezasService } from '../../services/limpiezas.service';
+import { UsuariosService } from '../../services/usuarios.service';
 import { Piscina } from '../../models/piscina';
 import { ETIQUETA_RECURRENCIA, RECURRENCIAS, Tarea } from '../../models/tarea';
 import { Presupuesto } from '../../models/presupuesto';
@@ -90,6 +91,7 @@ export class HomeComponent implements OnInit {
   private librosService = inject(LibrosService);
   private ajustesService = inject(AjustesService);
   private limpiezasService = inject(LimpiezasService);
+  private usuariosService = inject(UsuariosService);
   private componentesService = inject(ComponentesService);
   private router = inject(Router);
   private toast = inject(ToastService);
@@ -151,6 +153,8 @@ export class HomeComponent implements OnInit {
   phEditado: number | null = null;
 
   // Nueva tarea
+  /** Técnicos activos, para asignar tareas desde el inicio (solo personal). */
+  tecnicos = signal<Usuario[]>([]);
   mostrarModalTarea = signal(false);
   guardandoTarea = signal(false);
   errorModalTarea = signal('');
@@ -329,7 +333,16 @@ export class HomeComponent implements OnInit {
   private cargarDatosDashboard(usuario: Usuario): void {
     const rol = usuario.rol;
     // El técnico solo puede leer los componentes de sus piscinas: se cargan al tenerlas.
-    if (rol === 'administrador' || rol === 'gestor') this.cargarRevisiones();
+    if (rol === 'administrador' || rol === 'gestor') {
+      this.cargarRevisiones();
+      this.usuariosService.obtenerTecnicos().subscribe({
+        next: (t) =>
+          this.tecnicos.set(
+            t.filter((u) => u.estado !== 'inactivo').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+          ),
+        error: () => {},
+      });
+    }
 
     if (rol === 'cliente') {
       this.piscinasService.obtenerPiscinasDeCliente(usuario.uid).subscribe({
@@ -592,11 +605,30 @@ export class HomeComponent implements OnInit {
     this.nuevaTarea = this.crearTareaVacia();
     this.nuevaTarea.piscinaId = piscina.id || '';
     this.nuevaTarea.piscinaNombre = piscina.nombre;
-    this.nuevaTarea.responsable = this.usuarioActual()?.nombre || '';
-    // La crea el técnico para sí mismo: le queda asignada.
-    if (this.rol() === 'tecnico') this.nuevaTarea.tecnicoId = this.usuarioActual()?.uid;
+    if (this.rol() === 'tecnico') {
+      // La crea el técnico para sí mismo: le queda asignada.
+      this.nuevaTarea.responsable = this.usuarioActual()?.nombre || '';
+      this.nuevaTarea.tecnicoId = this.usuarioActual()?.uid;
+    } else {
+      // El personal elige técnico; por defecto, el de la piscina si solo tiene uno.
+      const asignados = piscina.tecnicosAsignados ?? [];
+      const unico = asignados.length === 1 ? this.tecnicos().find((t) => t.uid === asignados[0]) : undefined;
+      this.nuevaTarea.tecnicoId = unico?.uid ?? '';
+      this.nuevaTarea.responsable = '';
+    }
     this.errorModalTarea.set('');
     this.mostrarModalTarea.set(true);
+  }
+
+  /** Técnicos para el desplegable de nueva tarea: primero los de la piscina. */
+  tecnicosParaTarea(): { dePiscina: Usuario[]; otros: Usuario[] } {
+    const id = this.nuevaTarea.piscinaId;
+    const piscina = [...this.piscinas(), ...this.piscinasDelTecnico()].find((p) => p.id === id);
+    const asignados = piscina?.tecnicosAsignados ?? [];
+    return {
+      dePiscina: this.tecnicos().filter((t) => asignados.includes(t.uid)),
+      otros: this.tecnicos().filter((t) => !asignados.includes(t.uid)),
+    };
   }
 
   cerrarModalTarea(): void {
@@ -617,14 +649,22 @@ export class HomeComponent implements OnInit {
     this.guardandoTarea.set(true);
     this.errorModalTarea.set('');
     try {
-      await this.tareasService.agregarTarea({
+      const tecnicoId = this.nuevaTarea.tecnicoId || undefined;
+      const tecnico = this.tecnicos().find((t) => t.uid === tecnicoId);
+      const datos: Omit<Tarea, 'id'> = {
         ...this.nuevaTarea,
         descripcion: this.nuevaTarea.descripcion.trim(),
+        tecnicoId,
+        // Con técnico asignado por el personal, el responsable es él.
+        responsable: tecnico?.nombre ?? (this.nuevaTarea.responsable?.trim() || undefined),
         recurrencia: this.nuevaTarea.recurrencia || undefined,
-      });
+      };
+      const id = await this.tareasService.agregarTarea(datos);
       this.cerrarModalTarea();
-      this.toast.ok('Tarea creada');
-      if (this.nuevaTarea.tecnicoId) this.cargarMisTareas();
+      this.toast.ok('Tarea creada', this.nombrePiscina(datos.piscinaId));
+      // El panel del personal muestra las tareas abiertas: se añade sin recargar.
+      if (this.rol() !== 'tecnico') this.tareas.update((l) => [{ ...datos, id }, ...l]);
+      if (this.rol() === 'tecnico') this.cargarMisTareas();
       if (this.piscinaTecnico()?.id === this.nuevaTarea.piscinaId) {
         this.cargarTareasDePiscina(this.nuevaTarea.piscinaId);
       }

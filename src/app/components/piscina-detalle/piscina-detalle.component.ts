@@ -11,7 +11,7 @@ import { InformesService } from '../../services/informes.service';
 import { InformePdfService } from '../../services/informe-pdf.service';
 import { PresupuestoPdfService } from '../../services/presupuesto-pdf.service';
 import { TareasService } from '../../services/tareas.service';
-import { Piscina } from '../../models/piscina';
+import { ETIQUETA_FORMA_PAGO, Piscina } from '../../models/piscina';
 import { Usuario } from '../../models/usuario';
 import { Presupuesto } from '../../models/presupuesto';
 import { Informe } from '../../models/informe';
@@ -101,6 +101,8 @@ export class PiscinaDetalleComponent implements OnInit {
   piscina = signal<Piscina | null>(null);
   cargando = signal(true);
   error = signal<string | null>(null);
+
+  protected readonly ETIQUETA_FORMA_PAGO = ETIQUETA_FORMA_PAGO;
 
   pestana = signal<Pestana>('resumen');
   modalEdicion = signal(false);

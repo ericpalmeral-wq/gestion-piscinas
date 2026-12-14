@@ -8,6 +8,16 @@ export const FRECUENCIAS_LIMPIEZA: { valor: FrecuenciaLimpieza; etiqueta: string
   { valor: '1-mes', etiqueta: '1 vez al mes', corta: '1 / mes', dias: 30 },
 ];
 
+/** Cómo paga el cliente la cuota. */
+export type FormaPago = 'mano' | 'banco';
+
+export const FORMAS_PAGO: { valor: FormaPago; etiqueta: string }[] = [
+  { valor: 'mano', etiqueta: 'En mano' },
+  { valor: 'banco', etiqueta: 'Bancario' },
+];
+
+export const ETIQUETA_FORMA_PAGO: Record<FormaPago, string> = { mano: 'En mano', banco: 'Bancario' };
+
 export const TIPOS_PISCINA: { valor: 'comunidad' | 'privada'; etiqueta: string }[] = [
   { valor: 'comunidad', etiqueta: 'Comunidad' },
   { valor: 'privada', etiqueta: 'Privada' },
@@ -41,6 +51,8 @@ export interface Piscina {
   clienteId?: string;
   clienteNombre?: string;
   cuota?: number;
+  /** Cómo paga la cuota: en mano o por banco. Sin indicar en las piscinas antiguas. */
+  formaPago?: FormaPago | null;
   /** Frecuencia de limpieza en temporada de verano */
   frecuenciaVerano?: FrecuenciaLimpieza;
   /** Frecuencia de limpieza en temporada de invierno */
@@ -75,6 +87,7 @@ export class PiscinaData implements Piscina {
   clienteId?: string;
   clienteNombre?: string;
   cuota?: number;
+  formaPago?: FormaPago | null;
   frecuenciaVerano?: FrecuenciaLimpieza;
   frecuenciaInvierno?: FrecuenciaLimpieza;
 
@@ -102,6 +115,7 @@ export class PiscinaData implements Piscina {
     this.clienteId = data.clienteId;
     this.clienteNombre = data.clienteNombre;
     this.cuota = data.cuota;
+    this.formaPago = data.formaPago ?? null;
     this.frecuenciaVerano = data.frecuenciaVerano;
     this.frecuenciaInvierno = data.frecuenciaInvierno;
   }

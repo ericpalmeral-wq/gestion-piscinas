@@ -87,6 +87,7 @@
           @if (teselas().length) {
             <div class="mosaic">
               @for (t of teselas(); track t.piscina.id; let i = $index) {
+                <div class="tile-slot" [style.--i]="i">
                 <a
                   class="tile"
                   [class.tile-warn]="t.estado === 'warn'"
@@ -105,6 +106,11 @@
                     }
                   </span>
                 </a>
+                <button type="button" class="tile-add" (click)="abrirModalTarea(t.piscina)"
+                  [attr.aria-label]="'Nueva tarea en ' + t.piscina.nombre" [attr.title]="'Nueva tarea en ' + t.piscina.nombre">
+                  <app-icon name="mas" [size]="16" />
+                </button>
+                </div>
               }
             </div>
           } @else {
@@ -428,6 +434,7 @@
         @if (teselasTecnico().length) {
           <div class="mosaic mosaic-tecnico">
             @for (t of teselasTecnico(); track t.piscina.id; let i = $index) {
+              <div class="tile-slot" [style.--i]="i">
               <button
                 type="button"
                 class="tile"
@@ -441,6 +448,11 @@
                 <span class="tile-name">{{ t.piscina.nombre }}</span>
                 <span class="tile-meta">Limpia {{ fechaRelativa(t.piscina.ultimaLimpieza) }}</span>
               </button>
+              <button type="button" class="tile-add" (click)="abrirModalTarea(t.piscina)"
+                [attr.aria-label]="'Nueva tarea en ' + t.piscina.nombre" [attr.title]="'Nueva tarea en ' + t.piscina.nombre">
+                <app-icon name="mas" [size]="16" />
+              </button>
+              </div>
             }
           </div>
           <p class="muted text-sm">Toca una piscina para registrar parámetros, limpieza o tareas.</p>
@@ -657,11 +669,35 @@
       </div>
       @if (rol() !== 'tecnico') {
         <div class="field">
-          <label class="label" for="nt-resp">Responsable</label>
-          <input id="nt-resp" name="responsable" class="input" [(ngModel)]="nuevaTarea.responsable" [disabled]="guardandoTarea()" />
+          <label class="label" for="nt-tec">Técnico asignado</label>
+          <select id="nt-tec" name="tecnico" class="select" [(ngModel)]="nuevaTarea.tecnicoId" [disabled]="guardandoTarea()">
+            <option value="">Sin asignar</option>
+            @if (tecnicosParaTarea(); as grupos) {
+              @if (grupos.dePiscina.length) {
+                <optgroup label="De esta piscina">
+                  @for (t of grupos.dePiscina; track t.uid) {
+                    <option [value]="t.uid">{{ t.nombre }}</option>
+                  }
+                </optgroup>
+              }
+              @if (grupos.otros.length) {
+                <optgroup [label]="grupos.dePiscina.length ? 'Otros técnicos' : 'Técnicos'">
+                  @for (t of grupos.otros; track t.uid) {
+                    <option [value]="t.uid">{{ t.nombre }}</option>
+                  }
+                </optgroup>
+              }
+            }
+          </select>
         </div>
       }
     </div>
+    @if (rol() !== 'tecnico' && !nuevaTarea.tecnicoId) {
+      <div class="field">
+        <label class="label" for="nt-resp">Responsable</label>
+        <input id="nt-resp" name="responsable" class="input" [(ngModel)]="nuevaTarea.responsable" [disabled]="guardandoTarea()" placeholder="Opcional" />
+      </div>
+    }
     @if (nuevaTarea.recurrencia) {
       <span class="hint">Al completarla se creará la siguiente automáticamente.</span>
     }

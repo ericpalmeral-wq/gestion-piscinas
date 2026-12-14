@@ -75,6 +75,7 @@ rules_version = '2';
 //   - Las reglas leen aquí el rol de quien ha iniciado sesión (gestor, técnico, cliente).
 //
 // Asignaciones en piscinas: tecnicosAsignados (lista de emails) y clienteId (email).
+// Piscinas: formaPago 'mano'|'banco' o null (opcional): cómo paga el cliente la cuota.
 //
 // Colección: tareas/{tareaId} (campos nuevos; el resto no cambia)
 //   - tecnicoId: string ≤200, email en minúsculas del técnico asignado, o '' (opcional)
@@ -170,6 +171,10 @@ service cloud.firestore {
     }
 
     // ---------- Validadores de dominio ----------
+    function formaPagoValida() {
+      return datos().get('formaPago', null) in [null, 'mano', 'banco'];
+    }
+
     function tareaPath(id) {
       return /databases/$(database)/documents/tareas/$(id);
     }
@@ -390,8 +395,9 @@ service cloud.firestore {
     // (array-contains del email o clienteId == email): las reglas no filtran.
     match /piscinas/{piscinaId} {
       allow read: if esPersonal() || esTecnicoDe(resource.data) || esClienteDe(resource.data);
-      allow create, delete: if esPersonal();
-      allow update: if esPersonal() ||
+      allow create: if esPersonal() && formaPagoValida();
+      allow delete: if esPersonal();
+      allow update: if (esPersonal() && formaPagoValida()) ||
         (esTecnicoDe(resource.data) && cambiaSolo(['nivelCloro', 'pHAgua', 'ultimaLimpieza']));
 
       // Equipos de la piscina (filtro, bomba, clorador…)
