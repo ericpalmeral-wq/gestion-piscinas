@@ -13,7 +13,6 @@ import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
 import { AuthService } from '../../services/auth.service';
-import { Observable } from 'rxjs';
 import { CLASE_ESTADO_TAREA, CLASE_PRIORIDAD, ETIQUETA_ESTADO_TAREA } from '../home/home.component';
 
 @Component({
@@ -95,10 +94,7 @@ export class TareaDetalleComponent implements OnInit {
       return;
     }
 
-    const piscinas$ = this.esGestor
-      ? (this.piscinasService.obtenerNombresPiscinas() as unknown as Observable<Piscina[]>)
-      : this.piscinasService.obtenerPiscinas();
-    piscinas$.subscribe({
+    this.piscinasService.obtenerPiscinas().subscribe({
       next: p => this.piscinas.set(p.sort((a: Piscina, b: Piscina) => a.nombre.localeCompare(b.nombre, 'es'))),
       error: () => this.toast.error('No se pudieron cargar las piscinas'),
     });
@@ -220,7 +216,7 @@ export class TareaDetalleComponent implements OnInit {
     if (!ok) return;
     this.guardando.set(true);
     try {
-      await this.tareasService.actualizarTarea(this.tareaId, { estado: 'facturado' });
+      await this.tareasService.facturarTarea(this.tareaId);
       this.toast.ok('Tarea facturada');
       this.router.navigate(['/tareas-facturadas']);
     } catch {

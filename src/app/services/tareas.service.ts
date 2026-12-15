@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Firestore, collection, addDoc, getDocs, query, where, doc, deleteDoc, updateDoc, getDoc, writeBatch } from '@angular/fire/firestore';
+import { Firestore, collection, addDoc, getDocs, query, where, doc, deleteDoc, updateDoc, getDoc, writeBatch, deleteField } from '@angular/fire/firestore';
 import { from, Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Recurrencia, Tarea } from '../models/tarea';
@@ -98,6 +98,16 @@ export class TareasService {
     return updateDoc(docRef, sinIndefinidos(tarea));
   }
 
+  /** Factura una tarea completada y apunta el día. */
+  facturarTarea(id: string): Promise<void> {
+    return updateDoc(doc(this.firestore, 'tareas', id), { estado: 'facturado', fechaFacturacion: hoyISO() });
+  }
+
+  /** Devuelve una tarea facturada por error a completada, sin fecha de facturación. */
+  devolverTareaFacturada(id: string): Promise<void> {
+    return updateDoc(doc(this.firestore, 'tareas', id), { estado: 'completada', fechaFacturacion: deleteField() });
+  }
+
   /**
    * Marca la tarea como completada. Si se repite y aún no tiene la siguiente,
    * crea la próxima repetición en la misma escritura. Devuelve la nueva tarea, si la hay.
@@ -160,7 +170,8 @@ export class TareasService {
       siguienteId: data['siguienteId'],
       anteriorId: data['anteriorId'],
       resolucion: data['resolucion'],
-      presupuestoId: data['presupuestoId']
+      presupuestoId: data['presupuestoId'],
+      fechaFacturacion: data['fechaFacturacion']
     } as Tarea;
   }
 }

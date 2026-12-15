@@ -69,16 +69,6 @@ export class PiscinasService {
   }
 
   /**
-   * Solo id y nombre de cada piscina, sacados de la copia pública: para quien no puede
-   * leer las fichas (el gestor) pero necesita saber de qué piscina es cada tarea.
-   */
-  obtenerNombresPiscinas(): Observable<Pick<Piscina, 'id' | 'nombre'>[]> {
-    return from(getDocs(collection(this.firestore, 'piscinas-publicas'))).pipe(
-      map(snap => snap.docs.map(d => ({ id: d.id, nombre: String(d.data()['nombre'] ?? '') }))),
-    );
-  }
-
-  /**
    * Obtiene una piscina por ID
    */
   obtenerPiscinaPorId(id: string): Observable<any> {

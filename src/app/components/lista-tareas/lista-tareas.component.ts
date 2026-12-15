@@ -1,6 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { TareasService } from '../../services/tareas.service';
 import { PiscinasService } from '../../services/piscinas.service';
@@ -112,10 +111,7 @@ export class ListaTareasComponent implements OnInit {
   ngOnInit(): void {
     const estado = this.route.snapshot.queryParamMap.get('estado') as FiltroEstado | null;
     if (estado && ['activas', 'pendiente', 'en progreso', 'completada'].includes(estado)) this.filtro.set(estado);
-    const piscinas$ = this.esGestor
-      ? (this.piscinasService.obtenerNombresPiscinas() as unknown as Observable<Piscina[]>)
-      : this.piscinasService.obtenerPiscinas();
-    piscinas$.subscribe({
+    this.piscinasService.obtenerPiscinas().subscribe({
       next: p => this.piscinas.set(p.sort((a: Piscina, b: Piscina) => a.nombre.localeCompare(b.nombre, 'es'))),
       error: () => {},
     });
@@ -255,7 +251,7 @@ export class ListaTareasComponent implements OnInit {
     });
     if (!ok) return;
     try {
-      await this.tareasService.actualizarTarea(t.id, { estado: 'facturado' });
+      await this.tareasService.facturarTarea(t.id);
       this.tareas.update(lista => lista.filter(x => x.id !== t.id));
       this.toast.ok('Tarea facturada');
     } catch {

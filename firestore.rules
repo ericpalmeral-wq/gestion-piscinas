@@ -84,6 +84,7 @@ rules_version = '2';
 //   - anteriorId: string ≤128, id de la tarea de la que es repetición (opcional)
 //   - piscinaNombre: string ≤200, copia del nombre de la piscina (opcional)
 //   - presupuestoId: string ≤128, presupuesto aceptado del que sale la tarea (opcional)
+//   - fechaFacturacion: 'YYYY-MM-DD', día en que se facturó (opcional)
 //   El técnico asignado (tecnicoId) lee y avanza su tarea aunque no lleve la piscina, y al
 //   completar una tarea recurrente crea la siguiente en la misma escritura (batch).
 //
@@ -128,14 +129,17 @@ service cloud.firestore {
     function esCliente() { return tieneRol('cliente'); }
 
     // Quien ve y gestiona todos los datos de las piscinas: solo el administrador.
-    // El gestor no: solo lee las tareas y las factura (ver match /tareas).
+    // El gestor no: lee las tareas y las factura (ver match /tareas), y para exportar la facturación
+    // lee también piscinas (cliente, CIF, forma de pago) y presupuestos (importes), sin escribir en ellos.
     function esPersonal() { return esAdministrador(); }
 
-    // Facturar una tarea completada, o devolver a completada una facturada por error.
+    // Facturar una tarea completada (con el día de facturación), o devolver a completada una
+    // facturada por error (quitando ese día).
     function esFacturacion() {
-      return cambiaSolo(['estado']) && (
+      return cambiaSolo(['estado', 'fechaFacturacion']) && (
         (resource.data.get('estado', '') == 'completada' && datos().estado == 'facturado') ||
-        (resource.data.get('estado', '') == 'facturado' && datos().estado == 'completada'));
+        (resource.data.get('estado', '') == 'facturado' && datos().estado == 'completada' &&
+         !('fechaFacturacion' in datos())));
     }
 
     function piscina(id) {
@@ -202,7 +206,7 @@ service cloud.firestore {
         textoOpcional('tecnicoId', 200) && textoOpcional('responsable', 200) &&
         textoOpcional('piscinaNombre', 200) && textoOpcional('resolucion', 5000) &&
         textoOpcional('siguienteId', 128) && textoOpcional('anteriorId', 128) &&
-        textoOpcional('presupuestoId', 128) &&
+        textoOpcional('presupuestoId', 128) && fechaOpcional('fechaFacturacion') &&
         d.get('recurrencia', null) in [null, 'diaria', 'semanal', 'quincenal', 'mensual', 'trimestral', 'semestral', 'anual'];
     }
 
@@ -420,11 +424,11 @@ service cloud.firestore {
     }
 
     // ---------- Piscinas ----------
-    // Personal: todas. Técnico: las que tiene asignadas (lectura y lecturas/limpieza).
+    // Personal: todas. Gestor: todas, solo lectura (para facturar). Técnico: las que tiene asignadas (lectura y lecturas/limpieza).
     // Cliente: la suya, solo lectura. La app consulta con el filtro equivalente
     // (array-contains del email o clienteId == email): las reglas no filtran.
     match /piscinas/{piscinaId} {
-      allow read: if esPersonal() || esTecnicoDe(resource.data) || esClienteDe(resource.data);
+      allow read: if esPersonal() || esGestor() || esTecnicoDe(resource.data) || esClienteDe(resource.data);
       allow create: if esPersonal() && formaPagoValida();
       allow delete: if esPersonal();
       allow update: if (esPersonal() && formaPagoValida()) ||
@@ -482,7 +486,7 @@ service cloud.firestore {
     }
 
     match /presupuestos/{presupuestoId} {
-      allow read: if puedeVerPiscina(resource.data.get('piscinaId', ''));
+      allow read: if esGestor() || puedeVerPiscina(resource.data.get('piscinaId', ''));
       allow create, delete: if esPersonal();
       // El cliente solo puede aceptar un presupuesto pendiente de su piscina; si aún no tenía tarea,
       // la crea en la misma escritura y el presupuesto queda apuntando a ella.
