@@ -434,10 +434,17 @@ export class HomeComponent implements OnInit {
     if (!presupuesto.id) return;
     const nuevoEstado: 'pendiente' | 'aceptado' = presupuesto.estado === 'pendiente' ? 'aceptado' : 'pendiente';
     try {
-      await this.presupuestosService.actualizarPresupuesto(presupuesto.id, { estado: nuevoEstado });
+      const tareaId = await this.presupuestosService.actualizarPresupuesto(presupuesto.id, { estado: nuevoEstado });
       this.presupuestos.update((lista) =>
-        lista.map((p) => (p.id === presupuesto.id ? { ...p, estado: nuevoEstado } : p)),
+        lista.map((p) => (p.id === presupuesto.id ? { ...p, estado: nuevoEstado, tareaId: tareaId ?? p.tareaId } : p)),
       );
+      if (tareaId) {
+        this.toast.ok('Presupuesto aceptado', 'Se ha creado una tarea para la piscina.');
+        this.tareasService.obtenerTarea(tareaId).subscribe({
+          next: (t) => { if (t) this.tareas.update((l) => [t, ...l]); },
+          error: () => {},
+        });
+      }
     } catch (err) {
       console.error('Error al actualizar estado del presupuesto:', err);
       this.toast.error('No se pudo cambiar el estado del presupuesto');

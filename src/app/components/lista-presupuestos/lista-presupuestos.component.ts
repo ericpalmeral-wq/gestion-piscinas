@@ -131,9 +131,13 @@ export class ListaPresupuestosComponent implements OnInit {
     if (!p.id) return;
     const nuevo: Presupuesto['estado'] = p.estado === 'pendiente' ? 'aceptado' : 'pendiente';
     try {
-      await this.presupuestosService.actualizarPresupuesto(p.id, { estado: nuevo });
-      this.presupuestos.update(l => l.map(x => (x.id === p.id ? { ...x, estado: nuevo } : x)));
-      this.toast.ok(nuevo === 'aceptado' ? 'Marcado como aceptado' : 'Vuelve a estar pendiente');
+      const tareaId = await this.presupuestosService.actualizarPresupuesto(p.id, { estado: nuevo });
+      this.presupuestos.update(l => l.map(x => (x.id === p.id ? { ...x, estado: nuevo, tareaId: tareaId ?? x.tareaId } : x)));
+      if (nuevo === 'aceptado') {
+        this.toast.ok('Marcado como aceptado', tareaId ? 'Se ha creado una tarea para la piscina.' : undefined);
+      } else {
+        this.toast.ok('Vuelve a estar pendiente');
+      }
     } catch {
       this.toast.error('No se pudo cambiar el estado');
     }

@@ -35,4 +35,6 @@ export interface Tarea {
   /** Id de la repetición anterior, si esta se creó al completar aquélla. */
   anteriorId?: string;
   resolucion?: string;
+  /** Presupuesto aceptado del que sale esta tarea. */
+  presupuestoId?: string;
 }

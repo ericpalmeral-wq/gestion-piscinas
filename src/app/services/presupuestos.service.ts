@@ -1,9 +1,31 @@
 import { Injectable, inject } from '@angular/core';
-import { Firestore, collection, addDoc, getDocs, query, where, doc, deleteDoc, updateDoc, getDoc } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, query, where, doc, deleteDoc, getDoc, writeBatch } from '@angular/fire/firestore';
 import { from, Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Presupuesto } from '../models/presupuesto';
 import { LineaPresupuesto } from '../models/linea-presupuesto';
+import { Tarea } from '../models/tarea';
+import { formatearEuros } from '../utils/piscina-estado';
+import { hoyISO, sumarPeriodo } from '../utils/fechas';
+
+/** Días que se dan para hacer el trabajo de un presupuesto recién aceptado. */
+const DIAS_PARA_TAREA = 7;
+/** Límite de la descripción de una tarea en las reglas. */
+const MAX_DESCRIPCION_TAREA = 5000;
+
+/** Descripción de la tarea: el concepto del presupuesto y sus líneas. */
+export function descripcionTareaDePresupuesto(p: Pick<Presupuesto, 'descripcion' | 'lineas'>): string {
+  const lineas = (p.lineas || [])
+    .filter(l => (l.descripcion || '').trim())
+    .map(l => `- ${(Number(l.cantidad) || 0).toLocaleString('es-ES')} × ${l.descripcion.trim()} (${formatearEuros(l.total)})`);
+  const texto = [`Presupuesto aceptado: ${(p.descripcion || '').trim()}`, ...lineas].join('\n');
+  return texto.length > MAX_DESCRIPCION_TAREA ? texto.slice(0, MAX_DESCRIPCION_TAREA - 1) + '…' : texto;
+}
+
+/** Firestore no admite undefined: se quitan los campos sin valor. */
+function sinIndefinidos<T extends object>(obj: T): T {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
+}
 
 @Injectable({ providedIn: 'root' })
 export class PresupuestosService {
@@ -35,20 +57,81 @@ export class PresupuestosService {
     );
   }
 
-  agregarPresupuesto(presupuesto: Omit<Presupuesto, 'id'>): Promise<string> {
-    // Asegura que fechaCreacion y estado estén presentes
-    const data = {
+  /** Crea el presupuesto; si nace aceptado, crea también su tarea en la misma escritura. */
+  async agregarPresupuesto(presupuesto: Omit<Presupuesto, 'id'>): Promise<string> {
+    const data: Omit<Presupuesto, 'id'> = {
       ...presupuesto,
       fechaCreacion: presupuesto.fechaCreacion || new Date().toISOString(),
       lineas: presupuesto.lineas || [],
       estado: presupuesto.estado || 'pendiente'
     };
-    return addDoc(this.presupuestosCollection, data).then(docRef => docRef.id);
+    const ref = doc(this.presupuestosCollection);
+    const batch = writeBatch(this.firestore);
+    const final = { ...data };
+    if (data.estado === 'aceptado') {
+      final.tareaId = await this.anadirTarea(batch, ref.id, data);
+    }
+    batch.set(ref, sinIndefinidos(final));
+    await batch.commit();
+    return ref.id;
   }
 
-  actualizarPresupuesto(id: string, presupuesto: Partial<Presupuesto>): Promise<void> {
-    const docRef = doc(this.firestore, 'presupuestos', id);
-    return updateDoc(docRef, presupuesto);
+  /**
+   * Guarda los cambios. Si con ellos el presupuesto queda aceptado y aún no tenía tarea,
+   * crea una tarea para su piscina con el detalle del presupuesto, en la misma escritura.
+   * Devuelve el id de la tarea creada, o null si no se ha creado ninguna.
+   */
+  async actualizarPresupuesto(id: string, cambios: Partial<Presupuesto>): Promise<string | null> {
+    const ref = doc(this.firestore, 'presupuestos', id);
+    const batch = writeBatch(this.firestore);
+    const actualizacion: Partial<Presupuesto> = { ...cambios };
+    delete actualizacion.id;
+    delete actualizacion.tareaId;
+    if (cambios.estado === 'aceptado') {
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        const actual = this.formatearPresupuesto(snap);
+        if (!actual.tareaId) {
+          const final = { ...actual, ...actualizacion };
+          actualizacion.tareaId = await this.anadirTarea(batch, id, final);
+        }
+      }
+    }
+    batch.update(ref, sinIndefinidos(actualizacion));
+    await batch.commit();
+    return actualizacion.tareaId ?? null;
+  }
+
+  /** Añade al batch la tarea de un presupuesto aceptado y devuelve su id. */
+  private async anadirTarea(
+    batch: ReturnType<typeof writeBatch>,
+    presupuestoId: string,
+    p: Pick<Presupuesto, 'piscinaId' | 'descripcion' | 'lineas'>,
+  ): Promise<string> {
+    const ref = doc(collection(this.firestore, 'tareas'));
+    const tarea: Omit<Tarea, 'id'> = {
+      piscinaId: p.piscinaId,
+      piscinaNombre: await this.nombrePiscina(p.piscinaId),
+      descripcion: descripcionTareaDePresupuesto(p),
+      estado: 'pendiente',
+      prioridad: 'media',
+      fechaCreacion: new Date().toISOString(),
+      fechaVencimiento: hoyISO(sumarPeriodo(new Date(), DIAS_PARA_TAREA, 'dias')),
+      presupuestoId,
+    };
+    batch.set(ref, sinIndefinidos(tarea));
+    return ref.id;
+  }
+
+  /** Nombre de la piscina para la tarea; si no se puede leer, la tarea va sin él. */
+  private async nombrePiscina(piscinaId: string): Promise<string | undefined> {
+    try {
+      const snap = await getDoc(doc(this.firestore, 'piscinas', piscinaId));
+      const nombre = snap.exists() ? snap.data()['nombre'] : undefined;
+      return typeof nombre === 'string' ? nombre.slice(0, 200) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   eliminarPresupuesto(id: string): Promise<void> {
@@ -66,7 +149,8 @@ export class PresupuestosService {
       lineas: data['lineas'] || [],
       estado: typeof data['estado'] === 'string' ? data['estado'] : 'pendiente',
       // Los presupuestos antiguos no guardaban IVA: se deja sin definir para no inventarlo.
-      iva: typeof data['iva'] === 'number' ? data['iva'] : undefined
+      iva: typeof data['iva'] === 'number' ? data['iva'] : undefined,
+      tareaId: typeof data['tareaId'] === 'string' ? data['tareaId'] : undefined
     } as Presupuesto;
   }
 

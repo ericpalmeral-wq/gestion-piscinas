@@ -479,8 +479,9 @@ export class PiscinaDetalleComponent implements OnInit {
     });
     if (!ok) return;
     try {
-      await this.presupuestosService.actualizarPresupuesto(p.id, { estado: 'aceptado' });
+      const tareaId = await this.presupuestosService.actualizarPresupuesto(p.id, { estado: 'aceptado' });
       this.presupuestos.update(lista => lista.map(x => (x.id === p.id ? { ...x, estado: 'aceptado' as const } : x)));
+      if (tareaId) this.cargarTareas(p.piscinaId);
       if (this.presupuestoSeleccionado()?.id === p.id) {
         this.presupuestoSeleccionado.set({ ...p, estado: 'aceptado' });
       }
