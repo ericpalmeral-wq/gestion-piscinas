@@ -127,8 +127,16 @@ service cloud.firestore {
     function esTecnico() { return tieneRol('tecnico'); }
     function esCliente() { return tieneRol('cliente'); }
 
-    // Administrador o gestor: ven y gestionan todos los datos de las piscinas.
-    function esPersonal() { return esAdministrador() || esGestor(); }
+    // Quien ve y gestiona todos los datos de las piscinas: solo el administrador.
+    // El gestor no: solo lee las tareas y las factura (ver match /tareas).
+    function esPersonal() { return esAdministrador(); }
+
+    // Facturar una tarea completada, o devolver a completada una facturada por error.
+    function esFacturacion() {
+      return cambiaSolo(['estado']) && (
+        (resource.data.get('estado', '') == 'completada' && datos().estado == 'facturado') ||
+        (resource.data.get('estado', '') == 'facturado' && datos().estado == 'completada'));
+    }
 
     function piscina(id) {
       return get(/databases/$(database)/documents/piscinas/$(id)).data;
@@ -490,13 +498,14 @@ service cloud.firestore {
 
     match /tareas/{tareaId} {
       // El técnico asignado va primero: así se puede consultar where('tecnicoId', '==', email).
-      allow read: if esTecnicoAsignado() || puedeVerPiscina(resource.data.get('piscinaId', ''));
+      // El gestor las ve todas, sin acceso a las piscinas.
+      allow read: if esTecnicoAsignado() || esGestor() || puedeVerPiscina(resource.data.get('piscinaId', ''));
       allow create: if esTareaValida() && (esPersonal() || (datos().estado == 'pendiente' && (
         esTecnicoDePiscina(datos().get('piscinaId', '')) || esRepeticionDeTareaPropia(tareaId) ||
         esTareaDePresupuestoAceptado(tareaId))));
       // El técnico (de la piscina o asignado) avanza el estado, escribe la resolución y enlaza la
       // siguiente repetición; asignar, cambiar la frecuencia y facturar es cosa del personal.
-      allow update: if esTareaValida() && (esPersonal() || (
+      allow update: if esTareaValida() && (esPersonal() || (esGestor() && esFacturacion()) || (
         (esTecnicoAsignado() || esTecnicoDePiscina(resource.data.get('piscinaId', ''))) &&
         cambiaSolo(['estado', 'resolucion', 'fechaVencimiento', 'siguienteId']) && siguienteIdValido() &&
         datos().estado in ['pendiente', 'en progreso', 'completada'] && resource.data.estado != 'facturado'));

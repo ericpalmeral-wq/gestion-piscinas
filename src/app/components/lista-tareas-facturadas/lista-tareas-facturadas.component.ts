@@ -10,6 +10,8 @@ import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
+import { AuthService } from '../../services/auth.service';
+import { Observable } from 'rxjs';
 import { CLASE_PRIORIDAD } from '../home/home.component';
 
 @Component({
@@ -24,6 +26,9 @@ export class ListaTareasFacturadasComponent implements OnInit {
   private piscinasService = inject(PiscinasService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
+
+  /** El gestor puede devolver una tarea facturada por error, pero no borrarla. */
+  readonly esGestor = inject(AuthService).obtenerUsuarioActual()?.rol === 'gestor';
 
   readonly CLASE_PRIORIDAD = CLASE_PRIORIDAD;
   readonly formatearFecha = formatearFecha;
@@ -56,7 +61,10 @@ export class ListaTareasFacturadasComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.piscinasService.obtenerPiscinas().subscribe({
+    const piscinas$ = this.esGestor
+      ? (this.piscinasService.obtenerNombresPiscinas() as unknown as Observable<Piscina[]>)
+      : this.piscinasService.obtenerPiscinas();
+    piscinas$.subscribe({
       next: p => this.piscinas.set(p),
       error: () => {},
     });
@@ -79,7 +87,7 @@ export class ListaTareasFacturadasComponent implements OnInit {
   }
 
   nombrePiscina(id: string): string {
-    return this.nombres().get(id) ?? 'Sin piscina';
+    return this.nombres().get(id) ?? this.tareas().find(t => t.piscinaId === id)?.piscinaNombre ?? 'Sin piscina';
   }
 
   buscar(v: string): void {
@@ -109,7 +117,7 @@ export class ListaTareasFacturadasComponent implements OnInit {
   }
 
   async eliminar(t: Tarea): Promise<void> {
-    if (!t.id) return;
+    if (!t.id || this.esGestor) return;
     const ok = await this.confirm.confirmar({
       titulo: '¿Eliminar esta tarea facturada?',
       mensaje: t.descripcion,

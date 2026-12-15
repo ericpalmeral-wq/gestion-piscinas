@@ -12,6 +12,8 @@ import { IconComponent } from '../../shared/ui/icon.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
+import { AuthService } from '../../services/auth.service';
+import { Observable } from 'rxjs';
 import { CLASE_ESTADO_TAREA, CLASE_PRIORIDAD, ETIQUETA_ESTADO_TAREA } from '../home/home.component';
 
 @Component({
@@ -29,6 +31,9 @@ export class TareaDetalleComponent implements OnInit {
   private router = inject(Router);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
+
+  /** El gestor ve las tareas sin poder editarlas; solo factura las completadas. */
+  readonly esGestor = inject(AuthService).obtenerUsuarioActual()?.rol === 'gestor';
 
   readonly ETIQUETA_ESTADO = ETIQUETA_ESTADO_TAREA;
   readonly CLASE_ESTADO = CLASE_ESTADO_TAREA;
@@ -73,19 +78,27 @@ export class TareaDetalleComponent implements OnInit {
   soloLectura = false;
 
   get titulo(): string {
-    if (this.soloLectura) return 'Tarea facturada';
+    if (this.tarea.estado === 'facturado') return 'Tarea facturada';
+    if (this.soloLectura) return 'Tarea';
     return this.esEdicion ? 'Editar tarea' : 'Nueva tarea';
   }
 
   get volverA(): string {
-    return this.soloLectura || this.tarea.estado === 'facturado' ? '/tareas-facturadas' : '/tareas';
+    return this.tarea.estado === 'facturado' ? '/tareas-facturadas' : '/tareas';
   }
 
   ngOnInit(): void {
     this.tareaId = this.route.snapshot.paramMap.get('id');
-    this.soloLectura = this.route.snapshot.queryParamMap.get('modo') === 'ver';
+    this.soloLectura = this.esGestor || this.route.snapshot.queryParamMap.get('modo') === 'ver';
+    if (this.esGestor && (!this.tareaId || this.tareaId === 'nuevo')) {
+      this.router.navigate(['/tareas']);
+      return;
+    }
 
-    this.piscinasService.obtenerPiscinas().subscribe({
+    const piscinas$ = this.esGestor
+      ? (this.piscinasService.obtenerNombresPiscinas() as unknown as Observable<Piscina[]>)
+      : this.piscinasService.obtenerPiscinas();
+    piscinas$.subscribe({
       next: p => this.piscinas.set(p.sort((a: Piscina, b: Piscina) => a.nombre.localeCompare(b.nombre, 'es'))),
       error: () => this.toast.error('No se pudieron cargar las piscinas'),
     });
@@ -218,7 +231,7 @@ export class TareaDetalleComponent implements OnInit {
   }
 
   async eliminar(): Promise<void> {
-    if (!this.tareaId) return;
+    if (!this.tareaId || this.esGestor) return;
     const ok = await this.confirm.confirmar({
       titulo: '¿Eliminar esta tarea?',
       mensaje: this.tarea.descripcion,

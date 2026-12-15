@@ -56,9 +56,11 @@
                   <button type="button" class="btn btn-sm btn-ghost" (click)="devolver(t)">
                     <app-icon name="flecha-izq" [size]="16" /> Devolver
                   </button>
-                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(t)" aria-label="Eliminar tarea">
-                    <app-icon name="borrar" [size]="16" />
-                  </button>
+                  @if (!esGestor) {
+                    <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(t)" aria-label="Eliminar tarea">
+                      <app-icon name="borrar" [size]="16" />
+                    </button>
+                  }
                 </div>
               </td>
             </tr>
