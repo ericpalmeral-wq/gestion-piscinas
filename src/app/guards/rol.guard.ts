@@ -5,7 +5,8 @@ import { AuthService } from '../services/auth.service';
 /**
  * Guard que restringe el acceso según el rol del usuario.
  * - administrador: acceso total
- * - gestor, tecnico, cliente: solo inicio (/)
+ * - gestor: solo las tareas (/tareas, /tareas-facturadas, /tareas/:id)
+ * - tecnico, cliente: solo inicio (/)
  * - invitado / no registrado: solo detalle de piscina (/piscinas/:id)
  *
  * Uso: canActivate: [requiereRol('administrador')]
@@ -32,3 +33,13 @@ export function requiereRol(...rolesPermitidos: string[]): CanActivateFn {
     return false;
   };
 }
+
+/**
+ * El gestor solo trabaja con las tareas: si entra en otra página (el inicio, una piscina),
+ * se le lleva a la lista de tareas.
+ */
+export const fueraGestor: CanActivateFn = () => {
+  const usuario = inject(AuthService).obtenerUsuarioActual();
+  if (usuario?.rol === 'gestor') return inject(Router).createUrlTree(['/tareas']);
+  return true;
+};

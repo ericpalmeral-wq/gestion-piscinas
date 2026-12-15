@@ -15,7 +15,7 @@
       <a class="btn btn-sm" routerLink="/tareas">Volver a tareas</a>
     </div>
   } @else if (soloLectura) {
-    <!-- Vista de solo lectura (facturada) -->
+    <!-- Vista de solo lectura (facturada, o el gestor) -->
     <article class="card">
       <div class="card-body stack">
         <div class="cluster">
@@ -26,14 +26,23 @@
         <dl class="kv">
           <div>
             <dt>Piscina</dt>
-            <dd><a [routerLink]="['/piscinas', tarea.piscinaId]">{{ nombrePiscina(tarea.piscinaId) }}</a></dd>
+            <dd>
+              @if (esGestor) {
+                {{ nombrePiscina(tarea.piscinaId) }}
+              } @else {
+                <a [routerLink]="['/piscinas', tarea.piscinaId]">{{ nombrePiscina(tarea.piscinaId) }}</a>
+              }
+            </dd>
           </div>
           <div><dt>{{ tarea.tecnicoId ? 'Técnico' : 'Responsable' }}</dt><dd>{{ tarea.tecnicoId ? nombreTecnico(tarea.tecnicoId) : tarea.responsable || '—' }}</dd></div>
           @if (tarea.recurrencia) {
             <div><dt>Se repite</dt><dd>{{ ETIQUETA_RECURRENCIA[tarea.recurrencia] }}</dd></div>
           }
           <div><dt>Creada</dt><dd>{{ formatearFecha(tarea.fechaCreacion) }}</dd></div>
-          <div><dt>Terminada</dt><dd>{{ formatearFecha(tarea.fechaVencimiento) }}</dd></div>
+          <div>
+            <dt>{{ tarea.estado === 'completada' || tarea.estado === 'facturado' ? 'Terminada' : 'Vence' }}</dt>
+            <dd>{{ formatearFecha(tarea.fechaVencimiento) }}</dd>
+          </div>
         </dl>
         @if (tarea.resolucion) {
           <div>
@@ -42,11 +51,20 @@
           </div>
         }
       </div>
-      <div class="card-footer">
-        <button type="button" class="btn btn-danger" (click)="eliminar()">
-          <app-icon name="borrar" [size]="16" /> Eliminar
-        </button>
-      </div>
+      @if (!esGestor) {
+        <div class="card-footer">
+          <button type="button" class="btn btn-danger" (click)="eliminar()">
+            <app-icon name="borrar" [size]="16" /> Eliminar
+          </button>
+        </div>
+      } @else if (tarea.estado === 'completada') {
+        <div class="card-footer td-actions">
+          <span class="td-spacer"></span>
+          <button type="button" class="btn btn-primary" (click)="facturar()" [disabled]="guardando()">
+            <app-icon name="euro" [size]="16" /> Facturar
+          </button>
+        </div>
+      }
     </article>
   } @else {
     <form class="card" (ngSubmit)="guardar()" novalidate autocomplete="off">

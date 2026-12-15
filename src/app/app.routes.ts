@@ -20,7 +20,7 @@ import { PerfilUsuarioComponent } from './components/perfil-usuario/perfil-usuar
 import { PoliticaCookiesComponent } from './components/politica-cookies/politica-cookies.component';
 import { AjustesComponent } from './components/ajustes/ajustes.component';
 import { requiereAutenticacion } from './guards/auth.guard';
-import { requiereRol } from './guards/rol.guard';
+import { fueraGestor, requiereRol } from './guards/rol.guard';
 
 export const routes: Routes = [
   {
@@ -36,7 +36,7 @@ export const routes: Routes = [
   {
     path: '',
     component: HomeComponent,
-    canActivate: [requiereAutenticacion]
+    canActivate: [requiereAutenticacion, fueraGestor]
   },
   // Perfil: accesible por todos los usuarios autenticados
   {
@@ -48,13 +48,13 @@ export const routes: Routes = [
   {
     path: 'piscinas/:id',
     component: PiscinaDetalleComponent,
-    canActivate: [requiereAutenticacion]
+    canActivate: [requiereAutenticacion, fueraGestor]
   },
-  // === Rutas solo para administrador ===
+  // === Rutas solo para administrador (el gestor solo entra en las de tareas) ===
   {
     path: 'piscinas',
     component: ListaPiscinasComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'usuarios',
@@ -64,32 +64,32 @@ export const routes: Routes = [
   {
     path: 'informes',
     component: InformesComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'informes/:id',
     component: InformeDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'presupuestos',
     component: PresupuestosComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'presupuestos/mantenimiento/:id',
     component: PresupuestoMantenimientoDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'presupuestos/plantillas/:id',
     component: FormularioMantenimientoComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'presupuestos/:id',
     component: PresupuestoDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'tareas',
@@ -109,12 +109,12 @@ export const routes: Routes = [
   {
     path: 'libros',
     component: LibrosComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador')]
   },
   {
     path: 'libros/:piscinaId',
     component: LibroDetalleComponent,
-    canActivate: [requiereAutenticacion, requiereRol('administrador', 'gestor', 'tecnico', 'cliente')]
+    canActivate: [requiereAutenticacion, requiereRol('administrador', 'tecnico', 'cliente')]
   },
   {
     path: 'ajustes',

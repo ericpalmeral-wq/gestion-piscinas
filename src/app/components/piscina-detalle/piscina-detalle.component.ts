@@ -136,8 +136,8 @@ export class PiscinaDetalleComponent implements OnInit {
   // ---------- Permisos ----------
 
   rol = computed(() => this.usuarioActual()?.rol ?? 'invitado');
-  /** Administrador o gestor (el gestor puede lo mismo salvo usuarios y ajustes). */
-  esAdmin = computed(() => this.rol() === 'administrador' || this.rol() === 'gestor');
+  /** Administrador (el gestor solo trabaja con las tareas y no entra aquí). */
+  esAdmin = computed(() => this.rol() === 'administrador');
   esCliente = computed(() => this.rol() === 'cliente');
   esInterno = computed(() => this.esAdmin() || this.rol() === 'tecnico');
   /** Admin y técnicos gestionan componentes; el cliente solo los ve. */
@@ -154,7 +154,7 @@ export class PiscinaDetalleComponent implements OnInit {
       { id: 'resumen', etiqueta: 'Resumen' },
       { id: 'componentes', etiqueta: 'Componentes' },
     ];
-    if (rol === 'administrador' || rol === 'gestor' || rol === 'tecnico') {
+    if (rol === 'administrador' || rol === 'tecnico') {
       visibles.push({ id: 'tareas', etiqueta: 'Tareas', contador: this.tareasAbiertas().length || undefined });
     }
     visibles.push({ id: 'limpiezas', etiqueta: 'Limpiezas' });
@@ -479,8 +479,9 @@ export class PiscinaDetalleComponent implements OnInit {
     });
     if (!ok) return;
     try {
-      await this.presupuestosService.actualizarPresupuesto(p.id, { estado: 'aceptado' });
+      const tareaId = await this.presupuestosService.actualizarPresupuesto(p.id, { estado: 'aceptado' });
       this.presupuestos.update(lista => lista.map(x => (x.id === p.id ? { ...x, estado: 'aceptado' as const } : x)));
+      if (tareaId) this.cargarTareas(p.piscinaId);
       if (this.presupuestoSeleccionado()?.id === p.id) {
         this.presupuestoSeleccionado.set({ ...p, estado: 'aceptado' });
       }

@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { TareasService } from '../../services/tareas.service';
 import { PiscinasService } from '../../services/piscinas.service';
@@ -14,6 +15,7 @@ import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 import { EmptyStateComponent } from '../../shared/ui/empty-state.component';
 import { ToastService } from '../../shared/ui/toast.service';
 import { ConfirmService } from '../../shared/ui/confirm.service';
+import { AuthService } from '../../services/auth.service';
 import { CLASE_ESTADO_TAREA, CLASE_PRIORIDAD, ETIQUETA_ESTADO_TAREA } from '../home/home.component';
 
 type FiltroEstado = 'activas' | 'pendiente' | 'en progreso' | 'completada';
@@ -39,6 +41,9 @@ export class ListaTareasComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
+
+  /** El gestor solo ve las tareas y factura las completadas. */
+  readonly esGestor = inject(AuthService).obtenerUsuarioActual()?.rol === 'gestor';
 
   readonly ETIQUETA_ESTADO = ETIQUETA_ESTADO_TAREA;
   readonly CLASE_ESTADO = CLASE_ESTADO_TAREA;
@@ -107,7 +112,10 @@ export class ListaTareasComponent implements OnInit {
   ngOnInit(): void {
     const estado = this.route.snapshot.queryParamMap.get('estado') as FiltroEstado | null;
     if (estado && ['activas', 'pendiente', 'en progreso', 'completada'].includes(estado)) this.filtro.set(estado);
-    this.piscinasService.obtenerPiscinas().subscribe({
+    const piscinas$ = this.esGestor
+      ? (this.piscinasService.obtenerNombresPiscinas() as unknown as Observable<Piscina[]>)
+      : this.piscinasService.obtenerPiscinas();
+    piscinas$.subscribe({
       next: p => this.piscinas.set(p.sort((a: Piscina, b: Piscina) => a.nombre.localeCompare(b.nombre, 'es'))),
       error: () => {},
     });
@@ -190,7 +198,7 @@ export class ListaTareasComponent implements OnInit {
   // ---------- Acciones ----------
 
   async avanzarEstado(t: Tarea): Promise<void> {
-    if (!t.id) return;
+    if (!t.id || this.esGestor) return;
     const siguiente = SIGUIENTE_ESTADO[t.estado];
     if (siguiente === 'completada') {
       this.resolucion = t.resolucion ?? '';

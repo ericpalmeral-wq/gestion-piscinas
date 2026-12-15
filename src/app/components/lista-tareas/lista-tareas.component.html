@@ -3,9 +3,11 @@
     <a class="btn" routerLink="/tareas-facturadas">
       <app-icon name="euro" [size]="18" /> Facturadas
     </a>
-    <button type="button" class="btn btn-primary" (click)="abrirNueva()">
-      <app-icon name="mas" [size]="18" /> Nueva tarea
-    </button>
+    @if (!esGestor) {
+      <button type="button" class="btn btn-primary" (click)="abrirNueva()">
+        <app-icon name="mas" [size]="18" /> Nueva tarea
+      </button>
+    }
   </app-page-header>
 
   @if (error()) {
@@ -48,11 +50,15 @@
   } @else if (filtradas().length === 0) {
     <div class="card">
       @if (tareas().length === 0) {
-        <app-empty-state icono="tareas" titulo="No hay tareas" texto="Crea la primera para organizar el trabajo de los técnicos.">
-          <button type="button" class="btn btn-primary" (click)="abrirNueva()">
-            <app-icon name="mas" [size]="18" /> Nueva tarea
-          </button>
-        </app-empty-state>
+        @if (esGestor) {
+          <app-empty-state icono="tareas" titulo="No hay tareas" texto="Aquí aparecerán las tareas de los técnicos para facturarlas." />
+        } @else {
+          <app-empty-state icono="tareas" titulo="No hay tareas" texto="Crea la primera para organizar el trabajo de los técnicos.">
+            <button type="button" class="btn btn-primary" (click)="abrirNueva()">
+              <app-icon name="mas" [size]="18" /> Nueva tarea
+            </button>
+          </app-empty-state>
+        }
       } @else {
         <app-empty-state icono="buscar" titulo="Ninguna tarea coincide" texto="Prueba con otro texto o cambia el filtro de estado." />
       }
@@ -89,19 +95,27 @@
                 }
               </td>
               <td data-label="Piscina">
-                <a class="lt-pool" [routerLink]="['/piscinas', t.piscinaId]" [queryParams]="{ tab: 'tareas' }">
+                @if (esGestor) {
                   {{ nombrePiscina(t.piscinaId) }}
-                </a>
+                } @else {
+                  <a class="lt-pool" [routerLink]="['/piscinas', t.piscinaId]" [queryParams]="{ tab: 'tareas' }">
+                    {{ nombrePiscina(t.piscinaId) }}
+                  </a>
+                }
               </td>
               <td data-label="Prioridad">
                 <span class="badge lt-cap" [class]="CLASE_PRIORIDAD[t.prioridad]">{{ t.prioridad }}</span>
               </td>
               <td data-label="Estado">
-                <button type="button" class="badge lt-state" [class]="CLASE_ESTADO[t.estado]" (click)="avanzarEstado(t)"
-                  [attr.aria-label]="'Estado: ' + ETIQUETA_ESTADO[t.estado] + '. Pulsa para avanzar'">
-                  {{ ETIQUETA_ESTADO[t.estado] }}
-                  <app-icon name="chevron-der" [size]="12" />
-                </button>
+                @if (esGestor) {
+                  <span class="badge" [class]="CLASE_ESTADO[t.estado]">{{ ETIQUETA_ESTADO[t.estado] }}</span>
+                } @else {
+                  <button type="button" class="badge lt-state" [class]="CLASE_ESTADO[t.estado]" (click)="avanzarEstado(t)"
+                    [attr.aria-label]="'Estado: ' + ETIQUETA_ESTADO[t.estado] + '. Pulsa para avanzar'">
+                    {{ ETIQUETA_ESTADO[t.estado] }}
+                    <app-icon name="chevron-der" [size]="12" />
+                  </button>
+                }
               </td>
               <td data-label="Vencimiento"
                 [class.txt-bad]="(diasVencimiento(t) ?? 1) < 0"
@@ -115,9 +129,11 @@
                       <app-icon name="euro" [size]="16" /> Facturar
                     </button>
                   }
-                  <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(t)" aria-label="Eliminar tarea">
-                    <app-icon name="borrar" [size]="16" />
-                  </button>
+                  @if (!esGestor) {
+                    <button type="button" class="btn btn-sm btn-ghost btn-icon" (click)="eliminar(t)" aria-label="Eliminar tarea">
+                      <app-icon name="borrar" [size]="16" />
+                    </button>
+                  }
                 </div>
               </td>
             </tr>

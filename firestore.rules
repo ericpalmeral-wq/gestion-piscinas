@@ -83,6 +83,7 @@ rules_version = '2';
 //   - siguienteId: string ≤128, id de la repetición creada al completarla (opcional; se pone una vez)
 //   - anteriorId: string ≤128, id de la tarea de la que es repetición (opcional)
 //   - piscinaNombre: string ≤200, copia del nombre de la piscina (opcional)
+//   - presupuestoId: string ≤128, presupuesto aceptado del que sale la tarea (opcional)
 //   El técnico asignado (tecnicoId) lee y avanza su tarea aunque no lleve la piscina, y al
 //   completar una tarea recurrente crea la siguiente en la misma escritura (batch).
 //
@@ -126,8 +127,16 @@ service cloud.firestore {
     function esTecnico() { return tieneRol('tecnico'); }
     function esCliente() { return tieneRol('cliente'); }
 
-    // Administrador o gestor: ven y gestionan todos los datos de las piscinas.
-    function esPersonal() { return esAdministrador() || esGestor(); }
+    // Quien ve y gestiona todos los datos de las piscinas: solo el administrador.
+    // El gestor no: solo lee las tareas y las factura (ver match /tareas).
+    function esPersonal() { return esAdministrador(); }
+
+    // Facturar una tarea completada, o devolver a completada una facturada por error.
+    function esFacturacion() {
+      return cambiaSolo(['estado']) && (
+        (resource.data.get('estado', '') == 'completada' && datos().estado == 'facturado') ||
+        (resource.data.get('estado', '') == 'facturado' && datos().estado == 'completada'));
+    }
 
     function piscina(id) {
       return get(/databases/$(database)/documents/piscinas/$(id)).data;
@@ -179,6 +188,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/tareas/$(id);
     }
 
+    function presupuestoPath(id) {
+      return /databases/$(database)/documents/presupuestos/$(id);
+    }
+
     // Tipos y tamaños de los campos de una tarea (sin exigir lista cerrada: hay tareas antiguas).
     function esTareaValida() {
       let d = datos();
@@ -189,6 +202,7 @@ service cloud.firestore {
         textoOpcional('tecnicoId', 200) && textoOpcional('responsable', 200) &&
         textoOpcional('piscinaNombre', 200) && textoOpcional('resolucion', 5000) &&
         textoOpcional('siguienteId', 128) && textoOpcional('anteriorId', 128) &&
+        textoOpcional('presupuestoId', 128) &&
         d.get('recurrencia', null) in [null, 'diaria', 'semanal', 'quincenal', 'mensual', 'trimestral', 'semestral', 'anual'];
     }
 
@@ -211,6 +225,22 @@ service cloud.firestore {
         d.piscinaId == antes.piscinaId && d.descripcion == antes.descripcion &&
         !('siguienteId' in antes) &&
         getAfter(tareaPath(anteriorId)).data.get('siguienteId', '') == tareaId;
+    }
+
+    // Tarea creada por el cliente al aceptar un presupuesto: en esta misma escritura el presupuesto
+    // pasa de pendiente a aceptado y apunta a esta tarea (lo que exige que el cliente sea de la piscina),
+    // no tenía tarea y la tarea va a su misma piscina, sin técnico ni repetición.
+    function esTareaDePresupuestoAceptado(tareaId) {
+      let d = datos();
+      let presupuestoId = d.get('presupuestoId', '');
+      let antes = get(presupuestoPath(presupuestoId)).data;
+      let despues = getAfter(presupuestoPath(presupuestoId)).data;
+      return presupuestoId is string && presupuestoId != '' && exists(presupuestoPath(presupuestoId)) &&
+        antes.get('estado', '') == 'pendiente' && !('tareaId' in antes) &&
+        despues.get('estado', '') == 'aceptado' && despues.get('tareaId', '') == tareaId &&
+        d.piscinaId == antes.get('piscinaId', '') &&
+        d.get('tecnicoId', '') == '' && d.get('recurrencia', null) == null &&
+        !('siguienteId' in d) && !('anteriorId' in d) && !('resolucion' in d);
     }
 
     // siguienteId solo se pone una vez, y apuntando a una tarea que existe tras esta escritura.
@@ -454,21 +484,28 @@ service cloud.firestore {
     match /presupuestos/{presupuestoId} {
       allow read: if puedeVerPiscina(resource.data.get('piscinaId', ''));
       allow create, delete: if esPersonal();
-      // El cliente solo puede aceptar un presupuesto pendiente de su piscina.
+      // El cliente solo puede aceptar un presupuesto pendiente de su piscina; si aún no tenía tarea,
+      // la crea en la misma escritura y el presupuesto queda apuntando a ella.
       allow update: if esPersonal() || (
         resource.data.get('piscinaId', '') != '' &&
-        esClienteDe(piscina(resource.data.piscinaId)) && cambiaSolo(['estado']) &&
-        resource.data.estado == 'pendiente' && datos().estado == 'aceptado');
+        esClienteDe(piscina(resource.data.piscinaId)) && cambiaSolo(['estado', 'tareaId']) &&
+        resource.data.estado == 'pendiente' && datos().estado == 'aceptado' &&
+        (!('tareaId' in datos().diff(resource.data).affectedKeys()) || (
+          !('tareaId' in resource.data) && datos().tareaId is string &&
+          existsAfter(tareaPath(datos().tareaId)) &&
+          getAfter(tareaPath(datos().tareaId)).data.get('presupuestoId', '') == presupuestoId)));
     }
 
     match /tareas/{tareaId} {
       // El técnico asignado va primero: así se puede consultar where('tecnicoId', '==', email).
-      allow read: if esTecnicoAsignado() || puedeVerPiscina(resource.data.get('piscinaId', ''));
+      // El gestor las ve todas, sin acceso a las piscinas.
+      allow read: if esTecnicoAsignado() || esGestor() || puedeVerPiscina(resource.data.get('piscinaId', ''));
       allow create: if esTareaValida() && (esPersonal() || (datos().estado == 'pendiente' && (
-        esTecnicoDePiscina(datos().get('piscinaId', '')) || esRepeticionDeTareaPropia(tareaId))));
+        esTecnicoDePiscina(datos().get('piscinaId', '')) || esRepeticionDeTareaPropia(tareaId) ||
+        esTareaDePresupuestoAceptado(tareaId))));
       // El técnico (de la piscina o asignado) avanza el estado, escribe la resolución y enlaza la
       // siguiente repetición; asignar, cambiar la frecuencia y facturar es cosa del personal.
-      allow update: if esTareaValida() && (esPersonal() || (
+      allow update: if esTareaValida() && (esPersonal() || (esGestor() && esFacturacion()) || (
         (esTecnicoAsignado() || esTecnicoDePiscina(resource.data.get('piscinaId', ''))) &&
         cambiaSolo(['estado', 'resolucion', 'fechaVencimiento', 'siguienteId']) && siguienteIdValido() &&
         datos().estado in ['pendiente', 'en progreso', 'completada'] && resource.data.estado != 'facturado'));

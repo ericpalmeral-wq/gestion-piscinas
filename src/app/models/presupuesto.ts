@@ -8,4 +8,6 @@ export interface Presupuesto {
   lineas: LineaPresupuesto[];
   estado: 'pendiente' | 'aceptado';
   iva?: number;
+  /** Tarea creada al aceptarlo, para no duplicarla si se vuelve a aceptar. */
+  tareaId?: string;
 }

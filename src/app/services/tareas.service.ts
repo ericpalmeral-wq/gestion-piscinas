@@ -159,7 +159,8 @@ export class TareasService {
       recurrencia: data['recurrencia'] ?? null,
       siguienteId: data['siguienteId'],
       anteriorId: data['anteriorId'],
-      resolucion: data['resolucion']
+      resolucion: data['resolucion'],
+      presupuestoId: data['presupuestoId']
     } as Tarea;
   }
 }
