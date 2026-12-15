@@ -35,6 +35,8 @@ export interface Tarea {
   /** Id de la repetición anterior, si esta se creó al completar aquélla. */
   anteriorId?: string;
   resolucion?: string;
+  /** Día en que se facturó (YYYY-MM-DD). Las facturadas antes de existir este campo no lo tienen. */
+  fechaFacturacion?: string;
   /** Presupuesto aceptado del que sale esta tarea. */
   presupuestoId?: string;
 }

@@ -1,5 +1,10 @@
 <div class="page">
-  <app-page-header titulo="Tareas facturadas" [subtitulo]="tareas().length + ' en el archivo'" volver="/tareas" volverTexto="Tareas" />
+  <app-page-header titulo="Tareas facturadas" [subtitulo]="tareas().length + ' en el archivo'" volver="/tareas" volverTexto="Tareas">
+    <button type="button" class="btn btn-primary" (click)="exportar()" [disabled]="exportando() || filtradas().length === 0">
+      <app-icon name="descargar" [size]="18" />
+      {{ exportando() ? 'Generando…' : 'Exportar CSV' }}
+    </button>
+  </app-page-header>
 
   @if (error()) {
     <div class="notice notice-bad" role="alert">
@@ -9,12 +14,26 @@
     </div>
   }
 
-  <label class="input-group search">
-    <app-icon name="buscar" [size]="18" />
-    <span class="sr-only">Buscar tareas facturadas</span>
-    <input type="search" class="input" placeholder="Buscar por descripción, piscina o responsable"
-      [value]="busqueda()" (input)="buscar($any($event.target).value)" />
-  </label>
+  <div class="filters">
+    <label class="input-group search">
+      <app-icon name="buscar" [size]="18" />
+      <span class="sr-only">Buscar tareas facturadas</span>
+      <input type="search" class="input" placeholder="Buscar por descripción, piscina o responsable"
+        [value]="busqueda()" (input)="buscar($any($event.target).value)" />
+    </label>
+    <label class="tf-mes">
+      <span class="sr-only">Mes de facturación</span>
+      <select class="select" [value]="mes()" (change)="setMes($any($event.target).value)">
+        <option value="">Todos los meses</option>
+        @for (m of meses(); track m.valor) {
+          <option [value]="m.valor">Facturadas en {{ m.etiqueta }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  @if (filtradas().length) {
+    <p class="hint">El CSV incluye las {{ filtradas().length }} tareas que se ven, con cliente, CIF e importes (si la tarea viene de un presupuesto). Se abre con Excel y se importa en el programa de facturas.</p>
+  }
 
   @if (cargando()) {
     <div class="skeleton skeleton-block" style="height: 240px"></div>
@@ -35,7 +54,7 @@
             <th scope="col">Tarea</th>
             <th scope="col">Piscina</th>
             <th scope="col">Prioridad</th>
-            <th scope="col">Terminada</th>
+            <th scope="col">Facturada</th>
             <th scope="col"><span class="sr-only">Acciones</span></th>
           </tr>
         </thead>
@@ -50,7 +69,7 @@
               </td>
               <td data-label="Piscina">{{ nombrePiscina(t.piscinaId) }}</td>
               <td data-label="Prioridad"><span class="badge tf-cap" [class]="CLASE_PRIORIDAD[t.prioridad]">{{ t.prioridad }}</span></td>
-              <td data-label="Terminada" class="tnum">{{ formatearFecha(t.fechaVencimiento) }}</td>
+              <td data-label="Facturada" class="tnum">{{ formatearFecha(fechaDeFacturacion(t)) }}</td>
               <td class="cell-actions">
                 <div class="cluster">
                   <button type="button" class="btn btn-sm btn-ghost" (click)="devolver(t)">

@@ -21,3 +21,7 @@
 .tf-cap {
   text-transform: capitalize;
 }
+
+.tf-mes {
+  min-width: 14rem;
+}
